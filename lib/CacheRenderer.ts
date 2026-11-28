@@ -206,7 +206,9 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		const pad = this._paddedBounds;
 
 		if (image) {
-			(<Image2D> this._style.image)._setSize(pad.width, pad.height);
+			// no-op when the size is unchanged, so a pad-only refresh does not
+			// dispose the texture
+			image._setSize(pad.width, pad.height);
 		} else {
 
 			this._style.image = new Image2D(pad.width, pad.height, false);
@@ -266,6 +268,15 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 	}
 
 	public onInvalidate(): void {
+		// A move only refreshes the pad, and recaches if that changes the
+		// clipped pad (see RendererBase.getTraverser). A bitmap mask's image
+		// depends on where it sits in the owner's pad, so it always recaches.
+		if (!this.isBitmapMask && (<ContainerNode> this._asset).invalidatingProperty
+			=== HierarchicalProperty.SCENE_POSITION) {
+			this._boundsDirty = true;
+			return;
+		}
+
 		super.onInvalidate();
 
 		for (const key in this._renderObjects)
