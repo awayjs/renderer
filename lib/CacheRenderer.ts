@@ -123,6 +123,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		maskConfig: number = 0
 	): void {
 		const container = this.node.container;
+		const scale = this.getBoundsScale();
 
 		const stage = this.stage;
 		const useNonNativeBlend = this.useNonNativeBlend;
@@ -167,7 +168,6 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 
 		//@ts-ignore
 		const filters = container.filters;
-		const scale = this.getBoundsScale();
 		if (filters && filters.length > 0) {
 			filters.forEach((e) => e && (e.imageScale = scale));
 			stage.filterManager.applyFilters(
@@ -331,9 +331,12 @@ export class _Render_Renderer extends _Render_RenderableBase {
 	protected _getStageElements(): _Stage_ElementsBase {
 
 		const asset = <CacheRenderer> this.renderable;
-		const paddedBounds = asset.getPaddedBounds();
+		// Not the getters: a descendant cache attaching during this renderer's
+		// render marks the bounds dirty for the next refresh, and recomputing
+		// here would resize the image after it was drawn at the old pad.
+		const paddedBounds = asset._paddedBounds;
 		const matrix3D: Matrix3D = Matrix3D.CALCULATION_MATRIX;
-		const scale: number = asset.getBoundsScale();
+		const scale: number = asset._boundsScale;
 
 		matrix3D.copyFrom(this.entity.renderSceneTransform);
 		matrix3D.appendScale(scale, scale, scale);

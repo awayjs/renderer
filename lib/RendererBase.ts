@@ -73,12 +73,12 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 
 	protected _renderMatrix: Matrix3D = new Matrix3D();
 	private _boundsPicker: BoundsPicker;
-	private _boundsScale: number = 1;
+	public _boundsScale: number = 1;
 	private _maskConfig: number;
 	private _maskId: number;
 	private _activeMasksDirty: boolean;
 	private _activeMaskOwners: ContainerNode[];
-	protected _paddedBounds: Rectangle = new Rectangle();
+	public _paddedBounds: Rectangle = new Rectangle();
 	protected _contentBounds: Rectangle = new Rectangle();
 	private _bounds: Box = new Box();
 	protected _style: Style;
