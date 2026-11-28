@@ -245,7 +245,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			// attached (the union was already as large as the child's pad).
 			// Recache so the parent image includes the child, not just
 			// refresh bounds.
-			this._parent.invalidateCache();
+			this._parent.onInvalidate();
 		}
 	}
 
@@ -366,10 +366,6 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		this._disableColor = false;
 		this._disableClear = false;
 		this._renderBlended = true;
-	}
-
-	public invalidateCache(): void {
-		this.onInvalidate();
 	}
 
 	public onInvalidate(): void {
@@ -805,7 +801,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 				traverser.getPaddedBounds();
 				if (pad.width !== ow || pad.height !== oh
 					|| content.x !== cx || content.y !== cy)
-					traverser.invalidateCache();
+					traverser.onInvalidate();
 			}
 
 			//if (this._invalid) {
@@ -1080,11 +1076,10 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 				pad.union(child._asset ? child.getPaddedBounds() : child._paddedBounds, pad);
 				// A nested cache may not be visited this frame (it is composed
 				// from inside this cache). Recache it if a pad refresh changed
-				// its clipped size or a clipped-axis window. Use
-				// invalidateCache() rather than onInvalidate().
+				// its clipped size or a clipped-axis window.
 				if (wasDirty && (cpad.width !== cow || cpad.height !== coh
 					|| ccontent.x !== ccx || ccontent.y !== ccy))
-					child.invalidateCache();
+					child.onInvalidate();
 			}
 
 			const rootBounds: Rectangle = new Rectangle(0, 0, rootView.width * this.stage.pixelRatio, rootView.height * this.stage.pixelRatio);
