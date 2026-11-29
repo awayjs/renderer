@@ -202,9 +202,6 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 	 *
 	 */
 	public get style(): Style {
-		if (this._boundsDirty)
-			this._updateBounds();
-
 		return this._style;
 	}
 
