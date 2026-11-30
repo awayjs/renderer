@@ -300,7 +300,8 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		// clipped pad (see RendererBase.getTraverser). A child cache whose
 		// node is not in this subtree does not move with it, so a move
 		// also recaches when any such child is present. A parent cache
-		// is queued when this cache is not moving as part of that parent.
+		// is queued only when this cache is outside that parent's
+		// subtree; a nested cache already reaches it through invalidate().
 		const node = <ContainerNode> this._asset;
 		if (node.invalidatingProperty === HierarchicalProperty.SCENE_POSITION) {
 			this._boundsDirty = true;
@@ -377,7 +378,13 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		if (!(parent instanceof CacheRenderer))
 			return;
 		const parentNode = <ContainerNode> parent._asset;
-		if (parentNode && parentNode.invalidatingProperty !== HierarchicalProperty.SCENE_POSITION)
+		const node = <ContainerNode> this._asset;
+		// Nested caches already invalidate the parent through the
+		// node chain. Flush runs before the parent is drawn, so a
+		// deferred child recache is picked up without queuing here.
+		if (parentNode
+			&& parentNode.invalidatingProperty !== HierarchicalProperty.SCENE_POSITION
+			&& !node.isDescendant(parentNode))
 			parent._queueMaskResolve();
 	}
 
