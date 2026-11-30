@@ -122,14 +122,32 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		mipmapSelector: number = 0,
 		maskConfig: number = 0
 	): void {
+		// the traversal culls against the projection of the pad known so far
+		const target = <Image2D> this.view.target;
+
+		if (target)
+			this._initRender(target);
+
+		super.render(enableDepthAndStencil, surfaceSelector, mipmapSelector, maskConfig);
+	}
+
+	public executeRender(
+		enableDepthAndStencil: boolean = true,
+		surfaceSelector: number = 0,
+		mipmapSelector: number = 0
+	): void {
 		const container = this.node.container;
 
 		const stage = this.stage;
 		const useNonNativeBlend = this.useNonNativeBlend;
+
+		// descendant caches attach while this renderer traverses, which can
+		// grow its pad: size the image and set up the render only now
+		const scale = this.getBoundsScale();
 		const targetImage = <Image2D> (useNonNativeBlend ? this.parent.style.image : this._style.image);
 
 		if (!targetImage) {
-			return super.render(enableDepthAndStencil, surfaceSelector, mipmapSelector, maskConfig);
+			return super.executeRender(enableDepthAndStencil, surfaceSelector, mipmapSelector);
 		}
 
 		// WE MUST store older render target config,
@@ -159,7 +177,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		}
 
 		this._initRender(sourceImage);
-		super.render(enableDepthAndStencil, surfaceSelector, mipmapSelector, maskConfig);
+		super.executeRender(enableDepthAndStencil, surfaceSelector, mipmapSelector);
 
 		if (targetImage.width * targetImage.height === 0) {
 			throw new Error('Cannot have image with size 0 * 0');
@@ -167,7 +185,6 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 
 		//@ts-ignore
 		const filters = container.filters;
-		const scale = this.getBoundsScale();
 		if (filters && filters.length > 0) {
 			filters.forEach((e) => e && (e.imageScale = scale));
 			stage.filterManager.applyFilters(
