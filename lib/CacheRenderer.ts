@@ -44,7 +44,6 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 	private _textures: ITexture[] = [];
 	private _onTextureInvalidate: (event: AssetEvent) => void;
 	private onInvalidateMask: (event: ContainerNodeEvent) => void;
-	private _maskNodes: ContainerNode[] = [];
 	private _maskResolveQueued: boolean = false;
 	private static _pendingMaskRecache: CacheRenderer[] = [];
 
@@ -123,7 +122,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 
 		this.texture = new ImageTexture2D();
 
-		this._updateMaskListeners();
+		(<ContainerNode> this._asset).addEventListener(ContainerNodeEvent.INVALIDATE_MASK, this.onInvalidateMask);
 	}
 
 	public render(
@@ -297,18 +296,15 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 
 	public onInvalidate(): void {
 		// A move only refreshes the pad, and recaches if that changes the
-		// clipped pad (see RendererBase.getTraverser). Recache when an
-		// independent mask is present, because that mask does not move
-		// with this cache.
+		// clipped pad (see RendererBase.getTraverser). Recache when the
+		// node recorded that an independent or bitmap mask is present.
 		const node = <ContainerNode> this._asset;
 		if (node.invalidatingProperty === HierarchicalProperty.SCENE_POSITION) {
 			this._boundsDirty = true;
-			if (this._maskNodes.length > 0)
+			if (node.recacheOnPosition)
 				this._queueMaskResolve();
 			return;
 		}
-
-		this._updateMaskListeners();
 
 		super.onInvalidate();
 
@@ -373,56 +369,8 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		CacheRenderer._pendingMaskRecache.push(this);
 	}
 
-	private _updateMaskListeners(): void {
-		const node = <ContainerNode> this._asset;
-		const owners = node.getMaskOwners();
-		const next: ContainerNode[] = [];
-		const len = owners ? owners.length : 0;
-
-		// A mask inside this cache moves with it; content changes
-		// still reach this node through invalidate(). getMasks()
-		// omits a script mask that is applied as a bitmap mask, and
-		// getMaskOwners() then omits this node, so also walk this
-		// node and its script mask.
-		for (let i = 0; i <= len; i++) {
-			const owner = (i < len) ? owners[i] : node;
-			const list = owner.getMasks(true);
-			for (let j = 0; j < list.length; j++) {
-				if (next.indexOf(list[j]) === -1 && !list[j].isDescendant(node))
-					next.push(list[j]);
-			}
-			const script = owner.getScriptMaskNode();
-			if (script && next.indexOf(script) === -1 && !script.isDescendant(node))
-				next.push(script);
-		}
-
-		const prev = this._maskNodes;
-		if (prev.length === next.length) {
-			let same = true;
-			for (let i = 0; i < next.length; i++) {
-				if (prev[i] !== next[i]) {
-					same = false;
-					break;
-				}
-			}
-			if (same)
-				return;
-		}
-
-		for (let i = 0; i < prev.length; i++)
-			prev[i].removeEventListener(ContainerNodeEvent.INVALIDATE_MASK, this.onInvalidateMask);
-
-		for (let i = 0; i < next.length; i++)
-			next[i].addEventListener(ContainerNodeEvent.INVALIDATE_MASK, this.onInvalidateMask);
-
-		this._maskNodes = next;
-	}
-
 	public onClear(): void {
-		const prev = this._maskNodes;
-		for (let i = 0; i < prev.length; i++)
-			prev[i].removeEventListener(ContainerNodeEvent.INVALIDATE_MASK, this.onInvalidateMask);
-		this._maskNodes = [];
+		(<ContainerNode> this._asset).removeEventListener(ContainerNodeEvent.INVALIDATE_MASK, this.onInvalidateMask);
 		this._maskResolveQueued = false;
 
 		this.removeTexture(this._texture);
