@@ -288,10 +288,15 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		// A move only refreshes the pad, and recaches if that changes the
 		// clipped pad (see RendererBase.getTraverser). A bitmap mask's image
 		// depends on where it sits in the owner's pad, so it always recaches.
+		// A cache that is itself masked (including by a bitmap mask, which
+		// getMasks() omits) also recaches, so the baked clip and any
+		// filter stay aligned after the move.
 		if (!this.isBitmapMask && (<ContainerNode> this._asset).invalidatingProperty
 			=== HierarchicalProperty.SCENE_POSITION) {
-			this._boundsDirty = true;
-			return;
+			if (!(<ContainerNode> this._asset).getMaskOwners()) {
+				this._boundsDirty = true;
+				return;
+			}
 		}
 
 		super.onInvalidate();
