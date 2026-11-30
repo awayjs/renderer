@@ -295,17 +295,19 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		return enter;
 	}
 
-	public onInvalidate(): void {
+	public onInvalidate(notifyParent: boolean = true): void {
 		// A move only refreshes the pad, and recaches if that changes the
-		// clipped pad (see RendererBase.getTraverser). A bitmap mask's image
-		// depends on where it sits in the owner's pad, so it always recaches.
-		// A listened mask is independent of this cache, so a move also
-		// recaches when any such mask is present.
-		if (!this.isBitmapMask && (<ContainerNode> this._asset).invalidatingProperty
-			=== HierarchicalProperty.SCENE_POSITION) {
+		// clipped pad (see RendererBase.getTraverser). A child cache whose
+		// node is not in this subtree does not move with it, so a move
+		// also recaches when any such child is present. A parent cache
+		// is queued when this cache is not moving as part of that parent.
+		const node = <ContainerNode> this._asset;
+		if (node.invalidatingProperty === HierarchicalProperty.SCENE_POSITION) {
 			this._boundsDirty = true;
-			if (this._maskNodes.length > 0)
+			if (this._maskNodes.length > 0 || this.dirtyExternalChildCaches())
 				this._queueMaskResolve();
+			if (notifyParent)
+				this._queueParentCache();
 			return;
 		}
 
@@ -321,6 +323,9 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 
 		this.invalidate();
 		this.invalidatePasses();
+
+		if (notifyParent)
+			this._queueParentCache();
 	}
 
 	public onInvalidateSceneTransform(): void {
@@ -367,6 +372,15 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		CacheRenderer._pendingMaskRecache.push(this);
 	}
 
+	private _queueParentCache(): void {
+		const parent = this.parent;
+		if (!(parent instanceof CacheRenderer))
+			return;
+		const parentNode = <ContainerNode> parent._asset;
+		if (parentNode && parentNode.invalidatingProperty !== HierarchicalProperty.SCENE_POSITION)
+			parent._queueMaskResolve();
+	}
+
 	private _updateMaskListeners(): void {
 		const node = <ContainerNode> this._asset;
 		const owners = node.getMaskOwners();
@@ -383,18 +397,6 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 						next.push(list[j]);
 				}
 			}
-		}
-
-		// getMasks() omits a script mask once it is applied as a bitmap
-		// mask, and getMaskOwners() then does not list that owner. Pick
-		// the bitmap mask up here so recache can listen to it without
-		// the stencil path treating the owner as a geometry source.
-		for (let n: ContainerNode = node; n; n = n.parent) {
-			const bitmap = n.bitmapMaskNode;
-			if (bitmap && next.indexOf(bitmap) === -1 && !bitmap.isDescendant(node))
-				next.push(bitmap);
-			if (n.getMaskId() != -1)
-				break;
 		}
 
 		const prev = this._maskNodes;
