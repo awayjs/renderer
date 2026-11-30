@@ -496,10 +496,10 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		}
 
 		for (let i = 0; i < prev.length; i++)
-			prev[i].removeEventListener(ContainerNodeEvent.INVALIDATE, this._onMaskInvalidate);
+			prev[i].removeEventListener(ContainerNodeEvent.MASKS_INVALIDATE, this._onMaskInvalidate);
 
 		for (let i = 0; i < next.length; i++)
-			next[i].addEventListener(ContainerNodeEvent.INVALIDATE, this._onMaskInvalidate);
+			next[i].addEventListener(ContainerNodeEvent.MASKS_INVALIDATE, this._onMaskInvalidate);
 
 		this._maskNodes = next;
 		this._maskRelative.length = 0;
@@ -510,7 +510,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 	public onClear(): void {
 		const prev = this._maskNodes;
 		for (let i = 0; i < prev.length; i++)
-			prev[i].removeEventListener(ContainerNodeEvent.INVALIDATE, this._onMaskInvalidate);
+			prev[i].removeEventListener(ContainerNodeEvent.MASKS_INVALIDATE, this._onMaskInvalidate);
 		this._maskNodes = [];
 		this._maskContentInvalidate = false;
 		this._maskResolveQueued = false;
