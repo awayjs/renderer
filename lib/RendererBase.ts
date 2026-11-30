@@ -256,15 +256,10 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 	public isBitmapMask: boolean = false;
 
 	/**
-	 * True when a child renderer is the bitmap mask this cache blends in.
+	 * Set in addChild when a child renderer is the bitmap mask this cache
+	 * blends in. This cache is then excluded from position caching.
 	 */
-	protected hasBitmapMaskChild(): boolean {
-		for (let i = 0; i < this._numChildren; i++) {
-			if (this._children[i].isBitmapMask)
-				return true;
-		}
-		return false;
-	}
+	protected _bitmapMaskChild: boolean = false;
 
 	/**
 	 * Set by ContainerNode while it visits its bitmap mask node after its other content.
@@ -352,6 +347,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		this.view.removeEventListener(ViewEvent.INVALIDATE_SIZE, this._onSizeInvalidateDelegate);
 
 		this.isBitmapMask = false;
+		this._bitmapMaskChild = false;
 
 		this.view = null;
 		this.stage = null;
@@ -389,6 +385,9 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		this._children.push(child);
 
 		this._numChildren++;
+
+		if (child.isBitmapMask)
+			this._bitmapMaskChild = true;
 	}
 
 	public removeChild(child: RendererBase): void {
@@ -801,11 +800,10 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			const traverser: CacheRenderer = this._traverserGroup.getRenderer<CacheRenderer>(node.getLocalView(this.stage), node);
 
 			traverser.renderableSorter = null;
-			traverser.setParent(this);
-			traverser.rootView = this.rootView;
-
 			// the bounds and blend of a renderer depend on whether it draws a bitmap mask
 			traverser.isBitmapMask = isBitmapMask;
+			traverser.setParent(this);
+			traverser.rootView = this.rootView;
 
 			// Position-only invalidation marks pads dirty. Refresh here (not
 			// in IHP) and recache if the clipped pad size changed, or if the

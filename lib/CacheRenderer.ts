@@ -296,7 +296,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		const node = <ContainerNode> this._asset;
 		if (node.invalidatingProperty === HierarchicalProperty.SCENE_POSITION
 			&& !this.isBitmapMask
-			&& !this.hasBitmapMaskChild()) {
+			&& !this._bitmapMaskChild) {
 			this._boundsDirty = true;
 			if (node.recacheOnPosition)
 				this._queueMaskResolve();
@@ -313,9 +313,6 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 
 		this.invalidate();
 		this.invalidatePasses();
-
-		if (this.isBitmapMask && this.parent)
-			this.parent.onInvalidate();
 	}
 
 	public onInvalidateSceneTransform(): void {
