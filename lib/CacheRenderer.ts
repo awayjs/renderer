@@ -13,7 +13,6 @@ import {
 } from '@awayjs/stage';
 import {
 	ContainerNode,
-	ContainerNodeEvent,
 	HierarchicalProperty,
 	INode,
 	PickGroup
@@ -43,7 +42,6 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 	private _texture: ImageTexture2D;
 	private _textures: ITexture[] = [];
 	private _onTextureInvalidate: (event: AssetEvent) => void;
-	private onInvalidateMask: (event: ContainerNodeEvent) => void;
 	private _maskResolveQueued: boolean = false;
 	private static _pendingMaskRecache: CacheRenderer[] = [];
 
@@ -94,9 +92,6 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		super();
 
 		this._onTextureInvalidate = (event: AssetEvent) => this.invalidate();
-		this.onInvalidateMask = (_event: ContainerNodeEvent) => {
-			this._queueMaskResolve();
-		};
 
 		this._traverserGroup = RenderGroup.getInstance(CacheRenderer);
 		this._maskGroup = RenderGroup.getInstance(DefaultRenderer);
@@ -121,8 +116,6 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		(<IRenderContainer> node.container)._renderObjects[pool.id] = this;
 
 		this.texture = new ImageTexture2D();
-
-		(<ContainerNode> this._asset).addEventListener(ContainerNodeEvent.INVALIDATE_MASK, this.onInvalidateMask);
 	}
 
 	public render(
@@ -297,9 +290,13 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 	public onInvalidate(): void {
 		// A move only refreshes the pad, and recaches if that changes the
 		// clipped pad (see RendererBase.getTraverser). Recache when the
-		// node recorded that an independent or bitmap mask is present.
+		// node recorded that an independent stencil mask is present.
+		// A bitmap mask cannot be positionally cached, and neither can
+		// the parent cache it blends into.
 		const node = <ContainerNode> this._asset;
-		if (node.invalidatingProperty === HierarchicalProperty.SCENE_POSITION) {
+		if (node.invalidatingProperty === HierarchicalProperty.SCENE_POSITION
+			&& !this.isBitmapMask
+			&& !this.hasBitmapMaskChild()) {
 			this._boundsDirty = true;
 			if (node.recacheOnPosition)
 				this._queueMaskResolve();
@@ -316,6 +313,9 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 
 		this.invalidate();
 		this.invalidatePasses();
+
+		if (this.isBitmapMask && this.parent)
+			this.parent.onInvalidate();
 	}
 
 	public onInvalidateSceneTransform(): void {
@@ -370,7 +370,6 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 	}
 
 	public onClear(): void {
-		(<ContainerNode> this._asset).removeEventListener(ContainerNodeEvent.INVALIDATE_MASK, this.onInvalidateMask);
 		this._maskResolveQueued = false;
 
 		this.removeTexture(this._texture);

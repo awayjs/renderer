@@ -256,6 +256,17 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 	public isBitmapMask: boolean = false;
 
 	/**
+	 * True when a child renderer is the bitmap mask this cache blends in.
+	 */
+	protected hasBitmapMaskChild(): boolean {
+		for (let i = 0; i < this._numChildren; i++) {
+			if (this._children[i].isBitmapMask)
+				return true;
+		}
+		return false;
+	}
+
+	/**
 	 * Set by ContainerNode while it visits its bitmap mask node after its other content.
 	 */
 	public isBitmapMaskVisit: boolean = false;
