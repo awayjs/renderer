@@ -800,7 +800,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			// in IHP) and recache if the clipped pad size changed, or if the
 			// pad is clipped on an axis and the visible window on that axis
 			// changed. An unclipped cache still skips a position-only move.
-			// Mask-relative recache is decided here from the record, after
+			// A pending mask recache is resolved here, after
 			// the whole SCENE_POSITION propagation has finished.
 			if (!isBitmapMask)
 				traverser.resolveMaskRecache();

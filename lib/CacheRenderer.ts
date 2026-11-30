@@ -45,12 +45,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 	private _onTextureInvalidate: (event: AssetEvent) => void;
 	private _onMaskInvalidate: (event: ContainerNodeEvent) => void;
 	private _maskNodes: ContainerNode[] = [];
-	private _maskContentInvalidate: boolean = false;
 	private _maskResolveQueued: boolean = false;
-	private _maskRelative: number[] = [];
-	private _cacheWorld: number[] = [];
-	private _cacheLocal: number[] = [];
-	private _maskRelTmp: Matrix3D = new Matrix3D();
 	private static _pendingMaskRecache: CacheRenderer[] = [];
 
 	public animateUVs: boolean = false;
@@ -100,9 +95,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		super();
 
 		this._onTextureInvalidate = (event: AssetEvent) => this.invalidate();
-		this._onMaskInvalidate = (event: ContainerNodeEvent) => {
-			if ((<ContainerNode> event.target).invalidatingProperty !== HierarchicalProperty.SCENE_POSITION)
-				this._maskContentInvalidate = true;
+		this._onMaskInvalidate = (_event: ContainerNodeEvent) => {
 			this._queueMaskResolve();
 		};
 
@@ -232,8 +225,6 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		// pop render target after any filters,
 		// required for deep filters (when node with filter has filtered child)
 		this.stage.popRenderTarget();
-
-		this._storeMaskRelatives();
 	}
 
 	public _updateBounds(): void {
@@ -308,12 +299,13 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		// A move only refreshes the pad, and recaches if that changes the
 		// clipped pad (see RendererBase.getTraverser). A bitmap mask's image
 		// depends on where it sits in the owner's pad, so it always recaches.
-		// Whether a masked cache recaches on a move is decided later from
-		// the mask-invalidate record (see resolveMaskRecache).
+		// A listened mask is independent of this cache, so a move also
+		// recaches when any such mask is present.
 		if (!this.isBitmapMask && (<ContainerNode> this._asset).invalidatingProperty
 			=== HierarchicalProperty.SCENE_POSITION) {
 			this._boundsDirty = true;
-			this._queueMaskResolve();
+			if (this._maskNodes.length > 0)
+				this._queueMaskResolve();
 			return;
 		}
 
@@ -343,94 +335,15 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 
 
 	/**
-	 * Decide a deferred recache from the mask-invalidate record.
-	 * Order inside one propagation is not fixed, so this runs at the next
-	 * root render (and again at getTraverser if still pending) rather than
-	 * at event time. Flushing at the root is required so a descendant cache
-	 * can recache even when a parent cache would otherwise skip its subtree.
-	 *
-	 * For a pending record on a masked cache, recache when the mask
-	 * content changed, or when a mask's transform relative to the cache
-	 * has changed since the image was last drawn. A move of the cache
-	 * itself, or of a parent cache that contains this one, leaves those
-	 * relatives unchanged and is skipped. A scene-composited cache whose
-	 * ancestors moved still recaches: a baked clip is snapped in root
-	 * space, and that snap can change even when the relatives do not.
+	 * Recache from a deferred mask record. Order inside one propagation
+	 * is not fixed, so this runs at the next root render (and again at
+	 * getTraverser if still pending) rather than at event time. Flushing
+	 * at the root is required so a descendant cache can recache even
+	 * when a parent cache would otherwise skip its subtree.
 	 */
 	public resolveMaskRecache(): void {
 		this._maskResolveQueued = false;
-
-		const recache = this._maskContentInvalidate
-			|| (this._maskNodes.length > 0
-				&& (this._maskRelativesChanged() || this._cacheSnapChanged()));
-
-		this._maskContentInvalidate = false;
-
-		if (recache)
-			this.onInvalidate();
-	}
-
-
-	private _maskRelativeMatrix(mask: ContainerNode, dest: Matrix3D): void {
-		dest.copyFrom(mask.getMatrix3D());
-		dest.append((<ContainerNode> this._asset).getInverseMatrix3D());
-	}
-
-	private _copyRaw(src: Float32Array, dest: number[]): void {
-		dest.length = 16;
-		for (let j = 0; j < 16; j++)
-			dest[j] = src[j];
-	}
-
-	private _rawEquals(raw: Float32Array, stored: number[]): boolean {
-		if (stored.length !== 16)
-			return false;
-		for (let j = 0; j < 16; j++) {
-			if (raw[j] !== stored[j])
-				return false;
-		}
-		return true;
-	}
-
-	private _storeMaskRelatives(): void {
-		const n = this._maskNodes.length;
-		this._maskRelative.length = n * 16;
-		const tmp = this._maskRelTmp;
-		for (let i = 0; i < n; i++) {
-			this._maskRelativeMatrix(this._maskNodes[i], tmp);
-			const raw = tmp._rawData;
-			const off = i * 16;
-			for (let j = 0; j < 16; j++)
-				this._maskRelative[off + j] = raw[j];
-		}
-		const node = <ContainerNode> this._asset;
-		this._copyRaw(node.getMatrix3D()._rawData, this._cacheWorld);
-		this._copyRaw(node.container.transform.matrix3D._rawData, this._cacheLocal);
-	}
-
-	private _cacheSnapChanged(): boolean {
-		if (this.parent instanceof CacheRenderer)
-			return false;
-		const node = <ContainerNode> this._asset;
-		return !this._rawEquals(node.getMatrix3D()._rawData, this._cacheWorld)
-			&& this._rawEquals(node.container.transform.matrix3D._rawData, this._cacheLocal);
-	}
-
-	private _maskRelativesChanged(): boolean {
-		const n = this._maskNodes.length;
-		if (this._maskRelative.length !== n * 16)
-			return true;
-		const tmp = this._maskRelTmp;
-		for (let i = 0; i < n; i++) {
-			this._maskRelativeMatrix(this._maskNodes[i], tmp);
-			const raw = tmp._rawData;
-			const off = i * 16;
-			for (let j = 0; j < 16; j++) {
-				if (raw[j] !== this._maskRelative[off + j])
-					return true;
-			}
-		}
-		return false;
+		this.onInvalidate();
 	}
 
 	public static flushMaskRecache(): void {
@@ -464,7 +377,9 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 				const owner = owners[i];
 				const list = owner.getMasks(true);
 				for (let j = 0; j < list.length; j++) {
-					if (next.indexOf(list[j]) === -1)
+					// A mask inside this cache moves with it; content
+					// changes still reach this node through invalidate().
+					if (next.indexOf(list[j]) === -1 && !list[j].isDescendant(node))
 						next.push(list[j]);
 				}
 			}
@@ -476,7 +391,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		// the stencil path treating the owner as a geometry source.
 		for (let n: ContainerNode = node; n; n = n.parent) {
 			const bitmap = n.bitmapMaskNode;
-			if (bitmap && next.indexOf(bitmap) === -1)
+			if (bitmap && next.indexOf(bitmap) === -1 && !bitmap.isDescendant(node))
 				next.push(bitmap);
 			if (n.getMaskId() != -1)
 				break;
@@ -502,9 +417,6 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 			next[i].addEventListener(ContainerNodeEvent.MASKS_INVALIDATE, this._onMaskInvalidate);
 
 		this._maskNodes = next;
-		this._maskRelative.length = 0;
-		this._cacheWorld.length = 0;
-		this._cacheLocal.length = 0;
 	}
 
 	public onClear(): void {
@@ -512,12 +424,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		for (let i = 0; i < prev.length; i++)
 			prev[i].removeEventListener(ContainerNodeEvent.MASKS_INVALIDATE, this._onMaskInvalidate);
 		this._maskNodes = [];
-		this._maskContentInvalidate = false;
 		this._maskResolveQueued = false;
-		this._maskRelative.length = 0;
-		this._cacheWorld.length = 0;
-		this._cacheLocal.length = 0;
-
 
 		this.removeTexture(this._texture);
 		this._texture.clear();
