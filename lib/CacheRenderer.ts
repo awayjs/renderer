@@ -43,7 +43,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 	private _texture: ImageTexture2D;
 	private _textures: ITexture[] = [];
 	private _onTextureInvalidate: (event: AssetEvent) => void;
-	private _onMaskInvalidate: (event: ContainerNodeEvent) => void;
+	private onInvalidateMask: (event: ContainerNodeEvent) => void;
 	private _maskNodes: ContainerNode[] = [];
 	private _maskResolveQueued: boolean = false;
 	private static _pendingMaskRecache: CacheRenderer[] = [];
@@ -95,7 +95,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		super();
 
 		this._onTextureInvalidate = (event: AssetEvent) => this.invalidate();
-		this._onMaskInvalidate = (_event: ContainerNodeEvent) => {
+		this.onInvalidateMask = (_event: ContainerNodeEvent) => {
 			this._queueMaskResolve();
 		};
 
@@ -295,20 +295,16 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		return enter;
 	}
 
-	public onInvalidate(notifyParent: boolean = true): void {
+	public onInvalidate(): void {
 		// A move only refreshes the pad, and recaches if that changes the
-		// clipped pad (see RendererBase.getTraverser). A child cache whose
-		// node is not in this subtree does not move with it, so a move
-		// also recaches when any such child is present. A parent cache
-		// is queued only when this cache is outside that parent's
-		// subtree; a nested cache already reaches it through invalidate().
+		// clipped pad (see RendererBase.getTraverser). Recache when an
+		// independent mask is present, because that mask does not move
+		// with this cache.
 		const node = <ContainerNode> this._asset;
 		if (node.invalidatingProperty === HierarchicalProperty.SCENE_POSITION) {
 			this._boundsDirty = true;
-			if (this._maskNodes.length > 0 || this.dirtyExternalChildCaches())
+			if (this._maskNodes.length > 0)
 				this._queueMaskResolve();
-			if (notifyParent)
-				this._queueParentCache();
 			return;
 		}
 
@@ -324,9 +320,6 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 
 		this.invalidate();
 		this.invalidatePasses();
-
-		if (notifyParent)
-			this._queueParentCache();
 	}
 
 	public onInvalidateSceneTransform(): void {
@@ -348,8 +341,15 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 	 * when a parent cache would otherwise skip its subtree.
 	 */
 	public resolveMaskRecache(): void {
+		if (!this._maskResolveQueued)
+			return;
 		this._maskResolveQueued = false;
 		this.onInvalidate();
+		// Flush does not go through node.invalidate(), so notify the
+		// parent node so a parent cache picks up this recache.
+		const node = <ContainerNode> this._asset;
+		if (node.parent)
+			node.parent.invalidate();
 	}
 
 	public static flushMaskRecache(): void {
@@ -373,37 +373,27 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		CacheRenderer._pendingMaskRecache.push(this);
 	}
 
-	private _queueParentCache(): void {
-		const parent = this.parent;
-		if (!(parent instanceof CacheRenderer))
-			return;
-		const parentNode = <ContainerNode> parent._asset;
-		const node = <ContainerNode> this._asset;
-		// Nested caches already invalidate the parent through the
-		// node chain. Flush runs before the parent is drawn, so a
-		// deferred child recache is picked up without queuing here.
-		if (parentNode
-			&& parentNode.invalidatingProperty !== HierarchicalProperty.SCENE_POSITION
-			&& !node.isDescendant(parentNode))
-			parent._queueMaskResolve();
-	}
-
 	private _updateMaskListeners(): void {
 		const node = <ContainerNode> this._asset;
 		const owners = node.getMaskOwners();
 		const next: ContainerNode[] = [];
+		const len = owners ? owners.length : 0;
 
-		if (owners) {
-			for (let i = 0; i < owners.length; i++) {
-				const owner = owners[i];
-				const list = owner.getMasks(true);
-				for (let j = 0; j < list.length; j++) {
-					// A mask inside this cache moves with it; content
-					// changes still reach this node through invalidate().
-					if (next.indexOf(list[j]) === -1 && !list[j].isDescendant(node))
-						next.push(list[j]);
-				}
+		// A mask inside this cache moves with it; content changes
+		// still reach this node through invalidate(). getMasks()
+		// omits a script mask that is applied as a bitmap mask, and
+		// getMaskOwners() then omits this node, so also walk this
+		// node and its script mask.
+		for (let i = 0; i <= len; i++) {
+			const owner = (i < len) ? owners[i] : node;
+			const list = owner.getMasks(true);
+			for (let j = 0; j < list.length; j++) {
+				if (next.indexOf(list[j]) === -1 && !list[j].isDescendant(node))
+					next.push(list[j]);
 			}
+			const script = owner.getScriptMaskNode();
+			if (script && next.indexOf(script) === -1 && !script.isDescendant(node))
+				next.push(script);
 		}
 
 		const prev = this._maskNodes;
@@ -420,10 +410,10 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		}
 
 		for (let i = 0; i < prev.length; i++)
-			prev[i].removeEventListener(ContainerNodeEvent.MASKS_INVALIDATE, this._onMaskInvalidate);
+			prev[i].removeEventListener(ContainerNodeEvent.INVALIDATE_MASK, this.onInvalidateMask);
 
 		for (let i = 0; i < next.length; i++)
-			next[i].addEventListener(ContainerNodeEvent.MASKS_INVALIDATE, this._onMaskInvalidate);
+			next[i].addEventListener(ContainerNodeEvent.INVALIDATE_MASK, this.onInvalidateMask);
 
 		this._maskNodes = next;
 	}
@@ -431,7 +421,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 	public onClear(): void {
 		const prev = this._maskNodes;
 		for (let i = 0; i < prev.length; i++)
-			prev[i].removeEventListener(ContainerNodeEvent.MASKS_INVALIDATE, this._onMaskInvalidate);
+			prev[i].removeEventListener(ContainerNodeEvent.INVALIDATE_MASK, this.onInvalidateMask);
 		this._maskNodes = [];
 		this._maskResolveQueued = false;
 

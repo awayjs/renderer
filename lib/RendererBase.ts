@@ -374,24 +374,6 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		this._boundsDirty = true;
 	}
 
-	/**
-	 * Mark child caches whose nodes are not in this node's subtree.
-	 * Those children do not move with this cache. Returns true if
-	 * any such child is present.
-	 */
-	protected dirtyExternalChildCaches(): boolean {
-		const node = <ContainerNode> this._asset;
-		let found = false;
-		for (let i = 0; i < this._numChildren; i++) {
-			const childNode = <ContainerNode> this._children[i]._asset;
-			if (childNode && !childNode.isDescendant(node)) {
-				this._children[i]._boundsDirty = true;
-				found = true;
-			}
-		}
-		return found;
-	}
-
 	public addChild(child: RendererBase): void {
 		this._children.push(child);
 
@@ -855,7 +837,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			// when the pad changed or the mask moved (bounds dirty).
 			if (isBitmapMask && (traverser._boundsDirty
 				|| !traverser.getPaddedBounds().equals(this.getPaddedBounds())))
-				traverser.onInvalidate(false);
+				traverser.onInvalidate();
 
 			//apply CacheRenderer as renderable (a bitmap mask is visited after all other content)
 			this.applyTraversable(traverser);
