@@ -440,6 +440,11 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		//TODO refactor setTarget so that rendertextures are created before this check
 		// if (!this._stage || !this._context)
 		// 	return;
+		// Resolve deferred mask recaches before traversing, so a descendant
+		// cache can recache even when a parent cache would skip its subtree.
+		if (!this.parent)
+			CacheRenderer.flushMaskRecache();
+
 		this._maskConfig = maskConfig;
 
 		//check for mask rendering
@@ -793,6 +798,11 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			// in IHP) and recache if the clipped pad size changed, or if the
 			// pad is clipped on an axis and the visible window on that axis
 			// changed. An unclipped cache still skips a position-only move.
+			// Mask-relative recache is decided here from the record, after
+			// the whole SCENE_POSITION propagation has finished.
+			if (!isBitmapMask)
+				traverser.resolveMaskRecache();
+
 			if (!isBitmapMask && traverser._boundsDirty) {
 				const pad = traverser._paddedBounds;
 				const ow = pad.width, oh = pad.height;
