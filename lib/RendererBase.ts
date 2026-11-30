@@ -440,6 +440,12 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		//TODO refactor setTarget so that rendertextures are created before this check
 		// if (!this._stage || !this._context)
 		// 	return;
+		// Resolve deferred mask recaches before traversing, so a descendant
+		// cache can recache even when a parent cache would skip its subtree.
+		// This is on every RendererBase root (including DepthRenderer /
+		// DistanceRenderer), not only DefaultRenderer.
+		if (!this.parent)
+			CacheRenderer.flushMaskRecache();
 
 		this._maskConfig = maskConfig;
 
