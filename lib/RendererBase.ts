@@ -408,29 +408,6 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		}
 	}
 
-	private _detachCacheChild(node: ContainerNode): void {
-		for (let i = 0; i < this._numChildren; i++) {
-			if (this._children[i].node === node) {
-				this._children[i].setParent(undefined);
-				return;
-			}
-		}
-	}
-
-	// A child cache whose node has no drawable content must not stay
-	// linked: the parent pad refresh would update its bounds and throw.
-	// Walk backwards so a detach does not skip the next child.
-	private _detachEmptyChildCaches(): void {
-		for (let i = this._numChildren - 1; i >= 0; i--) {
-			const child = this._children[i];
-			if (child.isBitmapMask || !child._asset || !child._boundsPicker)
-				continue;
-			const node = child.node;
-			if (child._boundsPicker.getBoxBounds(node.root, true, true) == null)
-				child.setParent(undefined);
-		}
-	}
-
 	public update(node: INode): void {
 		//update mappers
 		const len: number = this._mappers.length;
@@ -822,12 +799,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			// even when its own bounds are empty or off screen: an empty mask hides the owner
 			if (!isBitmapMask
 				&& !boundsPicker._isInFrustumInternal((<ContainerNode> this._asset).root, this._cullPlanes, this._numCullPlanes)) {
-				// An empty node has no box, so it fails the frustum test
-				// and would otherwise leave a child CacheRenderer on this
-				// parent. The parent's pad refresh then updates that child's
-				// bounds and throws. Drop the leftover link.
-				if (boundsPicker.getBoxBounds(node.root, true, true) == null)
-					this._detachCacheChild(node);
+				this._traverserGroup.checkRenderer<CacheRenderer>(node.getLocalView(this.stage), node)?.onClear();
 				return;
 			}
 
@@ -886,8 +858,6 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			return traverser;
 		}
 
-		// Node is no longer cached; drop a leftover child renderer.
-		this._detachCacheChild(node);
 		return this;
 	}
 
@@ -1120,7 +1090,6 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 
 			// Expand by descendant cache pads (already in scaled root space).
 			// Bitmap masks copy this renderer's pads, so they must not be unioned.
-			this._detachEmptyChildCaches();
 			for (let i = 0; i < this._numChildren; i++) {
 				const child = this._children[i];
 				if (child.isBitmapMask)
@@ -1131,10 +1100,16 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 				const cow = cpad.width, coh = cpad.height;
 				const ccontent = child._contentBounds;
 				const ccx = ccontent.x, ccy = ccontent.y;
-				pad.union(child._asset ? child.getPaddedBounds() : child._paddedBounds, pad);
 				// A nested cache may not be visited this frame (it is composed
-				// from inside this cache). Recache it if a pad refresh changed
-				// its clipped size or a clipped-axis window.
+				// from inside this cache). A zero-plane frustum test fails only
+				// when the child has no box; onClear it so the union uses the
+				// stored pad instead of getPaddedBounds.
+				if (child._asset
+					&& !child._boundsPicker._isInFrustumInternal((<ContainerNode> this._asset).root, this._cullPlanes, 0))
+					child.onClear();
+				pad.union(child._asset ? child.getPaddedBounds() : child._paddedBounds, pad);
+				// Recache it if a pad refresh changed its clipped size or a
+				// clipped-axis window.
 				if (wasDirty && (cpad.width !== cow || cpad.height !== coh
 					|| ccontent.x !== ccx || ccontent.y !== ccy))
 					child.onInvalidate();

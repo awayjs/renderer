@@ -87,6 +87,10 @@ export class RenderGroup implements IAbstractionPool {
 		return <T> this.abstractions.getAbstraction<RenderPool>(view).getRenderer(node);
 	}
 
+	public checkRenderer <T extends RendererBase>(view: View, node: INode): T {
+		return this.abstractions.checkAbstraction<RenderPool>(view)?.abstractions.checkAbstraction<T>(node);
+	}
+
 	public static getInstance(rendererClass: IRendererClass): RenderGroup {
 		return RenderGroup._renderGroupPool[rendererClass.assetType]
 				|| (RenderGroup._renderGroupPool[rendererClass.assetType] = new RenderGroup(rendererClass));
