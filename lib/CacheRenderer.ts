@@ -324,7 +324,6 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		this.invalidate();
 	}
 
-
 	/**
 	 * Recache from a deferred mask record. Order inside one propagation
 	 * is not fixed, so this runs at the next root render (and again at
