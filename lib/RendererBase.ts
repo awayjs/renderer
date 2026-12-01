@@ -417,6 +417,20 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		}
 	}
 
+	// A child cache whose node has no drawable content must not stay
+	// linked: the parent pad refresh would update its bounds and throw.
+	// Walk backwards so a detach does not skip the next child.
+	private _detachEmptyChildCaches(): void {
+		for (let i = this._numChildren - 1; i >= 0; i--) {
+			const child = this._children[i];
+			if (child.isBitmapMask || !child._asset || !child._boundsPicker)
+				continue;
+			const node = child.node;
+			if (child._boundsPicker.getBoxBounds(node.root, true, true) == null)
+				child.setParent(undefined);
+		}
+	}
+
 	public update(node: INode): void {
 		//update mappers
 		const len: number = this._mappers.length;
@@ -1106,6 +1120,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 
 			// Expand by descendant cache pads (already in scaled root space).
 			// Bitmap masks copy this renderer's pads, so they must not be unioned.
+			this._detachEmptyChildCaches();
 			for (let i = 0; i < this._numChildren; i++) {
 				const child = this._children[i];
 				if (child.isBitmapMask)
