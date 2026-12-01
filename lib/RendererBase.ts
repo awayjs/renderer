@@ -798,10 +798,8 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			// a bitmap mask covers its owner's whole image (see _updateBounds), so it is drawn
 			// even when its own bounds are empty or off screen: an empty mask hides the owner
 			if (!isBitmapMask
-				&& !boundsPicker._isInFrustumInternal((<ContainerNode> this._asset).root, this._cullPlanes, this._numCullPlanes)) {
-				this._traverserGroup.checkRenderer<CacheRenderer>(node.getLocalView(this.stage), node)?.onClear();
+				&& !boundsPicker._isInFrustumInternal((<ContainerNode> this._asset).root, this._cullPlanes, this._numCullPlanes))
 				return;
-			}
 
 			const traverser: CacheRenderer = this._traverserGroup.getRenderer<CacheRenderer>(node.getLocalView(this.stage), node);
 
