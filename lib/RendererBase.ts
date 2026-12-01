@@ -846,10 +846,8 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			//save mask owners (null for CacheRenderer)
 			this._renderEntity.maskOwners = undefined;
 
-			// The mask image lives in this cache's pad, so rebuild it
-			// when the pad changed or the mask moved (bounds dirty).
-			if (isBitmapMask && (traverser._boundsDirty
-				|| !traverser.getPaddedBounds().equals(this.getPaddedBounds())))
+			// keep a bitmap mask image in step with the bounds of its owner
+			if (isBitmapMask && !traverser.getPaddedBounds().equals(this.getPaddedBounds()))
 				traverser.onInvalidate();
 
 			//apply CacheRenderer as renderable (a bitmap mask is visited after all other content)
