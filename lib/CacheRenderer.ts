@@ -149,8 +149,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		const targetImage = <Image2D> (useNonNativeBlend ? this.parent.style.image : this._style.image);
 
 		if (!targetImage) {
-			super.executeRender(enableDepthAndStencil, surfaceSelector, mipmapSelector);
-			return;
+			return super.executeRender(enableDepthAndStencil, surfaceSelector, mipmapSelector);
 		}
 
 		// WE MUST store older render target config,

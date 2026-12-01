@@ -256,10 +256,11 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 	public isBitmapMask: boolean = false;
 
 	/**
-	 * Set in addChild when a child renderer is the bitmap mask this cache
-	 * blends in. This cache is then excluded from position caching.
+	 * The child renderer that is the bitmap mask this cache blends in,
+	 * set in addChild. This cache is then excluded from position caching.
+	 * Cleared in removeChild when that child is detached.
 	 */
-	protected _bitmapMaskChild: boolean = false;
+	protected _bitmapMaskChild: RendererBase | undefined;
 
 	/**
 	 * Set by ContainerNode while it visits its bitmap mask node after its other content.
@@ -347,7 +348,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		this.view.removeEventListener(ViewEvent.INVALIDATE_SIZE, this._onSizeInvalidateDelegate);
 
 		this.isBitmapMask = false;
-		this._bitmapMaskChild = false;
+		this._bitmapMaskChild = undefined;
 
 		this.view = null;
 		this.stage = null;
@@ -387,10 +388,13 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		this._numChildren++;
 
 		if (child.isBitmapMask)
-			this._bitmapMaskChild = true;
+			this._bitmapMaskChild = child;
 	}
 
 	public removeChild(child: RendererBase): void {
+		if (this._bitmapMaskChild === child)
+			this._bitmapMaskChild = undefined;
+
 		this._numChildren--;
 
 		const index = this._children.indexOf(child);
