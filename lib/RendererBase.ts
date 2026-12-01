@@ -837,8 +837,23 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			//save colorTransform (null for CacheRenderer)
 			this._renderEntity.colorTransform = ContainerNode.nullColorTransform;
 
-			//save mask owners (null for CacheRenderer)
-			this._renderEntity.maskOwners = undefined;
+			// A mask on this cached node is already in the cache image,
+			// so filters on the node can extend past that mask. Ancestor
+			// masks are not baked in; they stencil this composited quad
+			// after the filter, and only those still inside this renderer
+			// (a parent cache must not bake a mask from outside itself).
+			const contained = node.maskOwnerGroupsFor(this.node).inside;
+			if (!contained) {
+				this._renderEntity.maskOwners = undefined;
+			} else {
+				const ancestors: ContainerNode[] = [];
+				for (let i = 0; i < contained.length; i++) {
+					if (contained[i] === node)
+						break;
+					ancestors.push(contained[i]);
+				}
+				this._renderEntity.maskOwners = ancestors.length ? ancestors : undefined;
+			}
 
 			// keep a bitmap mask image in step with the bounds of its owner
 			if (isBitmapMask && !traverser.getPaddedBounds().equals(this.getPaddedBounds()))
@@ -875,8 +890,11 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			//save colorTransform
 			this._renderEntity.colorTransform = node.getColorTransform();
 
-			//save mask owners
-			this._renderEntity.maskOwners = node.getMaskOwners();
+			// When rendering into a cache, drop mask owners that sit
+			// outside the cache root so an ancestor mask is not baked
+			// in before filters run. A mask on the cached node itself
+			// is kept (filter then applies to that clipped content).
+			this._renderEntity.maskOwners = node.maskOwnerGroupsFor(this.node).inside || undefined;
 
 			//collect renderables
 			entity._acceptTraverser(this);
