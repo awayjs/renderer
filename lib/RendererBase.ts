@@ -247,8 +247,6 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			// refresh bounds.
 			this._parent.onInvalidate();
 		} else {
-			// isBitmapMask stays set until now so removeChild can see it
-			// (onClear runs before the delayed traverse detach).
 			this.isBitmapMask = false;
 		}
 	}
@@ -342,6 +340,8 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 	}
 
 	public onClear(): void {
+		// isBitmapMask is still set, so removeChild can see it.
+		this.setParent(undefined);
 		this.clear();
 
 		super.onClear();
@@ -521,12 +521,6 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		this._maskId = (<ContainerNode> this._asset).getMaskId();
 
 		RendererBase._collectionMark++;
-
-		// a cleared child stays registered until now, so its pad still counts
-		// while the bounds are read ahead of this traversal
-		for (let i = this._numChildren - 1; i >= 0; i--)
-			if (!this._children[i]._asset)
-				this._children[i].setParent(undefined);
 
 		(<ContainerNode> this._asset).acceptTraverser(this);
 
@@ -1088,7 +1082,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 
 			// Expand by descendant cache pads (already in scaled root space).
 			// Bitmap masks copy this renderer's pads, so they must not be unioned.
-			for (let i = 0; i < this._numChildren; i++) {
+			for (let i = this._numChildren - 1; i >= 0; i--) {
 				const child = this._children[i];
 				if (child.isBitmapMask)
 					continue;
@@ -1100,12 +1094,12 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 				const ccx = ccontent.x, ccy = ccontent.y;
 				// A nested cache may not be visited this frame (it is composed
 				// from inside this cache). A zero-plane frustum test fails only
-				// when the child has no box; onClear it so the union uses the
-				// stored pad instead of getPaddedBounds.
-				if (child._asset
-					&& !child._boundsPicker._isInFrustumInternal((<ContainerNode> this._asset).root, this._cullPlanes, 0))
+				// when the child has no box; onClear detaches it.
+				if (!child._boundsPicker._isInFrustumInternal((<ContainerNode> this._asset).root, this._cullPlanes, 0)) {
 					child.onClear();
-				pad.union(child._asset ? child.getPaddedBounds() : child._paddedBounds, pad);
+					continue;
+				}
+				pad.union(child.getPaddedBounds(), pad);
 				// Recache it if a pad refresh changed its clipped size or a
 				// clipped-axis window.
 				if (wasDirty && (cpad.width !== cow || cpad.height !== coh
