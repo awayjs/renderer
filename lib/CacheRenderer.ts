@@ -297,8 +297,10 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 			&& !this.isBitmapMask
 			&& !this.isBitmapParent) {
 			this._boundsDirty = true;
-			if (node.recacheOnPosition)
-				this._queueMaskResolve();
+			if (node.recacheOnPosition && !this._maskResolveQueued) {
+				this._maskResolveQueued = true;
+				CacheRenderer._pendingMaskRecache.push(this);
+			}
 			return;
 		}
 
@@ -348,20 +350,8 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		if (!list.length)
 			return;
 		CacheRenderer._pendingMaskRecache = [];
-		for (let i = 0; i < list.length; i++) {
-			const cache = list[i];
-			if (cache._asset)
-				cache.resolveMaskRecache();
-			else
-				cache._maskResolveQueued = false;
-		}
-	}
-
-	private _queueMaskResolve(): void {
-		if (this._maskResolveQueued)
-			return;
-		this._maskResolveQueued = true;
-		CacheRenderer._pendingMaskRecache.push(this);
+		for (let i = 0; i < list.length; i++)
+			list[i].resolveMaskRecache();
 	}
 
 	public onClear(): void {
