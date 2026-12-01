@@ -408,6 +408,15 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		}
 	}
 
+	private _detachCacheChild(node: ContainerNode): void {
+		for (let i = 0; i < this._numChildren; i++) {
+			if (this._children[i].node === node) {
+				this._children[i].setParent(undefined);
+				return;
+			}
+		}
+	}
+
 	public update(node: INode): void {
 		//update mappers
 		const len: number = this._mappers.length;
@@ -798,8 +807,15 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			// a bitmap mask covers its owner's whole image (see _updateBounds), so it is drawn
 			// even when its own bounds are empty or off screen: an empty mask hides the owner
 			if (!isBitmapMask
-				&& !boundsPicker._isInFrustumInternal((<ContainerNode> this._asset).root, this._cullPlanes, this._numCullPlanes))
+				&& !boundsPicker._isInFrustumInternal((<ContainerNode> this._asset).root, this._cullPlanes, this._numCullPlanes)) {
+				// An empty node has no box, so it fails the frustum test
+				// and would otherwise leave a child CacheRenderer on this
+				// parent. The parent's pad refresh then updates that child's
+				// bounds and throws. Drop the leftover link.
+				if (boundsPicker.getBoxBounds(node.root, true, true) == null)
+					this._detachCacheChild(node);
 				return;
+			}
 
 			const traverser: CacheRenderer = this._traverserGroup.getRenderer<CacheRenderer>(node.getLocalView(this.stage), node);
 
@@ -856,6 +872,8 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			return traverser;
 		}
 
+		// Node is no longer cached; drop a leftover child renderer.
+		this._detachCacheChild(node);
 		return this;
 	}
 
