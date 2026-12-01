@@ -42,6 +42,8 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 	private _texture: ImageTexture2D;
 	private _textures: ITexture[] = [];
 	private _onTextureInvalidate: (event: AssetEvent) => void;
+	private _maskResolveQueued: boolean = false;
+	private static _pendingMaskRecache: CacheRenderer[] = [];
 
 	public animateUVs: boolean = false;
 
@@ -286,11 +288,19 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 
 	public onInvalidate(): void {
 		// A move only refreshes the pad, and recaches if that changes the
-		// clipped pad (see RendererBase.getTraverser). A bitmap mask's image
-		// depends on where it sits in the owner's pad, so it always recaches.
-		if (!this.isBitmapMask && (<ContainerNode> this._asset).invalidatingProperty
-			=== HierarchicalProperty.SCENE_POSITION) {
+		// clipped pad (see RendererBase.getTraverser). Recache when the
+		// node recorded that an independent stencil mask is present.
+		// A bitmap mask cannot be positionally cached, and neither can
+		// the parent cache it blends into.
+		const node = <ContainerNode> this._asset;
+		if (node.invalidatingProperty === HierarchicalProperty.SCENE_POSITION
+			&& !this.isBitmapMask
+			&& !this.isBitmapParent) {
 			this._boundsDirty = true;
+			if (node.recacheOnPosition && !this._maskResolveQueued) {
+				this._maskResolveQueued = true;
+				CacheRenderer._pendingMaskRecache.push(this);
+			}
 			return;
 		}
 
@@ -316,7 +326,36 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		this.invalidate();
 	}
 
+	/**
+	 * Recache from a deferred mask record. Order inside one propagation
+	 * is not fixed, so this runs at the next root render (and again at
+	 * getTraverser if still pending) rather than at event time. Flushing
+	 * at the root is required so a descendant cache can recache even
+	 * when a parent cache would otherwise skip its subtree.
+	 */
+	public resolveMaskRecache(): void {
+		if (!this._maskResolveQueued)
+			return;
+		this._maskResolveQueued = false;
+		this.onInvalidate();
+		// Flush does not go through node.invalidate(), so notify the
+		// parent node so a parent cache picks up this recache.
+		const node = <ContainerNode> this._asset;
+		if (node.parent)
+			node.parent.invalidate();
+	}
+
+	public static flushMaskRecache(): void {
+		const list = CacheRenderer._pendingMaskRecache;
+		if (!list.length)
+			return;
+		CacheRenderer._pendingMaskRecache = [];
+		for (let i = 0; i < list.length; i++)
+			list[i].resolveMaskRecache();
+	}
+
 	public onClear(): void {
+		this._maskResolveQueued = false;
 
 		this.removeTexture(this._texture);
 		this._texture.clear();

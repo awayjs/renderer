@@ -246,6 +246,10 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			// Recache so the parent image includes the child, not just
 			// refresh bounds.
 			this._parent.onInvalidate();
+		} else {
+			// isBitmapMask stays set until now so removeChild can see it
+			// (onClear runs before the delayed traverse detach).
+			this.isBitmapMask = false;
 		}
 	}
 
@@ -254,6 +258,12 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 	 * Set by the parent renderer when it hands out this renderer as a traverser.
 	 */
 	public isBitmapMask: boolean = false;
+
+	/**
+	 * True when a child renderer is the bitmap mask this cache blends in.
+	 * Set in addChild, cleared in removeChild.
+	 */
+	public isBitmapParent: boolean = false;
 
 	/**
 	 * Set by ContainerNode while it visits its bitmap mask node after its other content.
@@ -340,7 +350,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		this.stage.removeEventListener(StageEvent.CONTEXT_RECREATED, this._onContextUpdateDelegate);
 		this.view.removeEventListener(ViewEvent.INVALIDATE_SIZE, this._onSizeInvalidateDelegate);
 
-		this.isBitmapMask = false;
+		this.isBitmapParent = false;
 
 		this.view = null;
 		this.stage = null;
@@ -378,9 +388,15 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		this._children.push(child);
 
 		this._numChildren++;
+
+		if (child.isBitmapMask)
+			this.isBitmapParent = true;
 	}
 
 	public removeChild(child: RendererBase): void {
+		if (child.isBitmapMask)
+			this.isBitmapParent = false;
+
 		this._numChildren--;
 
 		const index = this._children.indexOf(child);
@@ -440,6 +456,11 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		//TODO refactor setTarget so that rendertextures are created before this check
 		// if (!this._stage || !this._context)
 		// 	return;
+		// Resolve deferred mask recaches before traversing, so a descendant
+		// cache can recache even when a parent cache would skip its subtree.
+		if (!this.parent)
+			CacheRenderer.flushMaskRecache();
+
 		this._maskConfig = maskConfig;
 
 		//check for mask rendering
@@ -783,11 +804,15 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			const traverser: CacheRenderer = this._traverserGroup.getRenderer<CacheRenderer>(node.getLocalView(this.stage), node);
 
 			traverser.renderableSorter = null;
+			// the bounds and blend of a renderer depend on whether it draws a bitmap mask
+			traverser.isBitmapMask = isBitmapMask;
 			traverser.setParent(this);
 			traverser.rootView = this.rootView;
 
-			// the bounds and blend of a renderer depend on whether it draws a bitmap mask
-			traverser.isBitmapMask = isBitmapMask;
+			// A pending mask recache is resolved here, after
+			// the whole SCENE_POSITION propagation has finished.
+			if (!isBitmapMask)
+				traverser.resolveMaskRecache();
 
 			// Position-only invalidation marks pads dirty. Refresh here (not
 			// in IHP) and recache if the clipped pad size changed, or if the
@@ -1073,10 +1098,16 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 				const cow = cpad.width, coh = cpad.height;
 				const ccontent = child._contentBounds;
 				const ccx = ccontent.x, ccy = ccontent.y;
-				pad.union(child._asset ? child.getPaddedBounds() : child._paddedBounds, pad);
 				// A nested cache may not be visited this frame (it is composed
-				// from inside this cache). Recache it if a pad refresh changed
-				// its clipped size or a clipped-axis window.
+				// from inside this cache). A zero-plane frustum test fails only
+				// when the child has no box; onClear it so the union uses the
+				// stored pad instead of getPaddedBounds.
+				if (child._asset
+					&& !child._boundsPicker._isInFrustumInternal((<ContainerNode> this._asset).root, this._cullPlanes, 0))
+					child.onClear();
+				pad.union(child._asset ? child.getPaddedBounds() : child._paddedBounds, pad);
+				// Recache it if a pad refresh changed its clipped size or a
+				// clipped-axis window.
 				if (wasDirty && (cpad.width !== cow || cpad.height !== coh
 					|| ccontent.x !== ccx || ccontent.y !== ccy))
 					child.onInvalidate();
