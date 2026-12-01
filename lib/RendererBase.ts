@@ -842,7 +842,17 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			// masks are not baked in; they stencil this composited quad
 			// after the filter, and only those still inside this renderer
 			// (a parent cache must not bake a mask from outside itself).
-			this._renderEntity.maskOwners = this._maskOwnersForCacheQuad(node);
+			const contained = node.maskOwnerGroupsFor(this.node).inside;
+			if (!contained) {
+				this._renderEntity.maskOwners = undefined;
+			} else {
+				const ancestors: ContainerNode[] = [];
+				for (let i = 0; i < contained.length; i++) {
+					if (contained[i] !== node)
+						ancestors.push(contained[i]);
+				}
+				this._renderEntity.maskOwners = ancestors.length ? ancestors : undefined;
+			}
 
 			// keep a bitmap mask image in step with the bounds of its owner
 			if (isBitmapMask && !traverser.getPaddedBounds().equals(this.getPaddedBounds()))
@@ -883,7 +893,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			// outside the cache root so an ancestor mask is not baked
 			// in before filters run. A mask on the cached node itself
 			// is kept (filter then applies to that clipped content).
-			this._renderEntity.maskOwners = this._maskOwnersContainedBy(node.getMaskOwners(), this.node);
+			this._renderEntity.maskOwners = node.maskOwnerGroupsFor(this.node).inside || undefined;
 
 			//collect renderables
 			entity._acceptTraverser(this);
@@ -912,44 +922,6 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 
 		//need to re-trigger stageElements getter in case animator has changed
 		this._pNumElements += renderRenderable.stageElements.elements.numElements;
-	}
-
-	/**
-	 * Owners in `owners` that are `root` or a descendant of `root`.
-	 */
-	private _maskOwnersContainedBy(owners: ContainerNode[] | undefined, root: ContainerNode): ContainerNode[] | undefined {
-		if (!owners)
-			return undefined;
-
-		const kept: ContainerNode[] = [];
-		for (let i = 0; i < owners.length; i++) {
-			const owner = owners[i];
-			for (let n: ContainerNode | undefined = owner; n; n = n.parent) {
-				if (n === root) {
-					kept.push(owner);
-					break;
-				}
-			}
-		}
-		return kept.length ? kept : undefined;
-	}
-
-	/**
-	 * Masks to apply when compositing a cache quad for `node`.
-	 * Excludes a mask on `node` itself (already in the cache image)
-	 * and owners not contained by this renderer.
-	 */
-	private _maskOwnersForCacheQuad(node: ContainerNode): ContainerNode[] | undefined {
-		const owners = node.getMaskOwners();
-		if (!owners)
-			return undefined;
-
-		const ancestors: ContainerNode[] = [];
-		for (let i = 0; i < owners.length; i++) {
-			if (owners[i] !== node)
-				ancestors.push(owners[i]);
-		}
-		return this._maskOwnersContainedBy(ancestors.length ? ancestors : undefined, this.node);
 	}
 
 	protected _renderMasks(maskOwners: ContainerNode[]): void {
