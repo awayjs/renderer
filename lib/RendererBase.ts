@@ -247,8 +247,8 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			// refresh bounds.
 			this._parent.onInvalidate();
 		} else {
-			// left set until now so removeChild can see it (onClear runs
-			// before the delayed traverse detach)
+			// isBitmapMask stays set until now so removeChild can see it
+			// (onClear runs before the delayed traverse detach).
 			this.isBitmapMask = false;
 		}
 	}
@@ -458,8 +458,6 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		// 	return;
 		// Resolve deferred mask recaches before traversing, so a descendant
 		// cache can recache even when a parent cache would skip its subtree.
-		// This is on every RendererBase root (including DepthRenderer /
-		// DistanceRenderer), not only DefaultRenderer.
 		if (!this.parent)
 			CacheRenderer.flushMaskRecache();
 
@@ -811,15 +809,15 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			traverser.setParent(this);
 			traverser.rootView = this.rootView;
 
-			// Position-only invalidation marks pads dirty. Refresh here (not
-			// in IHP) and recache if the clipped pad size changed, or if the
-			// pad is clipped on an axis and the visible window on that axis
-			// changed. An unclipped cache still skips a position-only move.
 			// A pending mask recache is resolved here, after
 			// the whole SCENE_POSITION propagation has finished.
 			if (!isBitmapMask)
 				traverser.resolveMaskRecache();
 
+			// Position-only invalidation marks pads dirty. Refresh here (not
+			// in IHP) and recache if the clipped pad size changed, or if the
+			// pad is clipped on an axis and the visible window on that axis
+			// changed. An unclipped cache still skips a position-only move.
 			if (!isBitmapMask && traverser._boundsDirty) {
 				const pad = traverser._paddedBounds;
 				const ow = pad.width, oh = pad.height;
