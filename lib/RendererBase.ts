@@ -848,8 +848,9 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			} else {
 				const ancestors: ContainerNode[] = [];
 				for (let i = 0; i < contained.length; i++) {
-					if (contained[i] !== node)
-						ancestors.push(contained[i]);
+					if (contained[i] === node)
+						break;
+					ancestors.push(contained[i]);
 				}
 				this._renderEntity.maskOwners = ancestors.length ? ancestors : undefined;
 			}
