@@ -13,7 +13,6 @@ import {
 } from '@awayjs/stage';
 import {
 	ContainerNode,
-	IContainer,
 	ContainerNodeEvent,
 	HierarchicalProperty,
 	INode,
@@ -31,7 +30,6 @@ import { TriangleElements, _Stage_TriangleElements } from './elements/TriangleEl
 import { MaterialEvent } from './events/MaterialEvent';
 import { RendererBase } from './RendererBase';
 import { RenderGroup, RenderPool } from './RenderGroup';
-import { LocalNodePool } from './LocalNodePool';
 import { ImageTexture2D } from './textures/ImageTexture2D';
 import { Settings as StageSettings } from '@awayjs/stage';
 import { RenderEntity } from './base/RenderEntity';
@@ -47,8 +45,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 	private _onTextureInvalidate: (event: AssetEvent) => void;
 	private _onInvalidateColorTransformDelegate: (event: ContainerNodeEvent) => void;
 	private _onInvalidateMatrix3DDelegate: (event: ContainerNodeEvent) => void;
-	private _nodePool: LocalNodePool;
-	private _localRoot: ContainerNode;
+	private _outerNode: ContainerNode;
 
 	public animateUVs: boolean = false;
 
@@ -124,19 +121,33 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 
 		this.texture = new ImageTexture2D();
 
-		this._nodePool = new LocalNodePool();
-		this._localRoot = <ContainerNode> this._nodePool.requestAbstraction(node.container);
-		this._nodePool.rootNode = this._localRoot;
-		this._localRoot.globalRoot = this.globalRoot;
-		this._localRoot.init(node.container, <IContainer> <unknown> this._nodePool);
-		this._localRoot.setParent(<ContainerNode> node);
-
-		node.addEventListener(ContainerNodeEvent.INVALIDATE_COLOR_TRANSFORM, this._onInvalidateColorTransformDelegate);
-		node.addEventListener(ContainerNodeEvent.INVALIDATE_MATRIX3D, this._onInvalidateMatrix3DDelegate);
+		// The node passed to init is the localNode from getTraverser.
+		// Listeners go on its parent (the visited outer node), as in
+		// pre-refactor RendererBase.init `_parentNode = node.parent`.
+		this.updateOuterNode();
 	}
 
-	protected getTraverseNode(): ContainerNode {
-		return this._localRoot;
+	/**
+	 * Attach INVALIDATE_MATRIX3D / COLOR listeners to the local root's
+	 * parent. Called from init and again from getTraverser so a pool
+	 * re-init or a new parent never leaves listeners on an old node.
+	 */
+	public updateOuterNode(): void {
+		const outer = (<ContainerNode> this.node).parent;
+		if (this._outerNode === outer)
+			return;
+
+		if (this._outerNode) {
+			this._outerNode.removeEventListener(ContainerNodeEvent.INVALIDATE_COLOR_TRANSFORM, this._onInvalidateColorTransformDelegate);
+			this._outerNode.removeEventListener(ContainerNodeEvent.INVALIDATE_MATRIX3D, this._onInvalidateMatrix3DDelegate);
+		}
+
+		this._outerNode = outer;
+
+		if (this._outerNode) {
+			this._outerNode.addEventListener(ContainerNodeEvent.INVALIDATE_COLOR_TRANSFORM, this._onInvalidateColorTransformDelegate);
+			this._outerNode.addEventListener(ContainerNodeEvent.INVALIDATE_MATRIX3D, this._onInvalidateMatrix3DDelegate);
+		}
 	}
 
 	public render(
@@ -339,27 +350,19 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 	}
 
 	public onInvalidateColorTransform(): void {
-		if (this._localRoot)
-			this._localRoot.invalidateHierarchicalProperty(HierarchicalProperty.COLOR_TRANSFORM);
+		this.node.invalidateHierarchicalProperty(HierarchicalProperty.COLOR_TRANSFORM);
 	}
 
 	public onInvalidateMatrix3D(): void {
-		if (this._localRoot)
-			this._localRoot.invalidateHierarchicalProperty(HierarchicalProperty.SCENE_TRANSFORM_POSITION);
+		this.node.invalidateHierarchicalProperty(this._outerNode.invalidatingProperty);
 	}
 
 	public onClear(): void {
-		const node = this.node;
-		if (node) {
-			node.removeEventListener(ContainerNodeEvent.INVALIDATE_COLOR_TRANSFORM, this._onInvalidateColorTransformDelegate);
-			node.removeEventListener(ContainerNodeEvent.INVALIDATE_MATRIX3D, this._onInvalidateMatrix3DDelegate);
+		if (this._outerNode) {
+			this._outerNode.removeEventListener(ContainerNodeEvent.INVALIDATE_COLOR_TRANSFORM, this._onInvalidateColorTransformDelegate);
+			this._outerNode.removeEventListener(ContainerNodeEvent.INVALIDATE_MATRIX3D, this._onInvalidateMatrix3DDelegate);
+			this._outerNode = null;
 		}
-
-		if (this._nodePool) {
-			this._nodePool.clear();
-			this._nodePool = null;
-		}
-		this._localRoot = null;
 
 		this.removeTexture(this._texture);
 		this._texture.clear();

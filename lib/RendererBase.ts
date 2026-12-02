@@ -330,7 +330,9 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		this.view = pool.view;
 		this.stage = this.view.stage;
 		this.rootView = this.view;
-		this.globalRoot = node.root;
+		// A cache local root stores the scene root in globalRoot; node.root
+		// is the local root itself. A scene node has no globalRoot yet.
+		this.globalRoot = node.globalRoot || node.root;
 
 		this.stage.addEventListener(StageEvent.CONTEXT_CREATED, this._onContextUpdateDelegate);
 		this.stage.addEventListener(StageEvent.CONTEXT_RECREATED, this._onContextUpdateDelegate);
@@ -506,10 +508,6 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 
 	}
 
-	protected getTraverseNode(): ContainerNode {
-		return <ContainerNode> this._asset;
-	}
-
 	public traverse(): void {
 		this.resetHead();
 
@@ -521,12 +519,11 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		this._cameraForward = this.view.projection.transform.forwardVector;
 		this._cullPlanes = this._customCullPlanes ? this._customCullPlanes : this.view.projection.viewFrustumPlanes;
 		this._numCullPlanes = this._cullPlanes ? this._cullPlanes.length : 0;
-		const traverseNode = this.getTraverseNode();
-		this._maskId = traverseNode.getMaskId();
+		this._maskId = (<ContainerNode> this._asset).getMaskId();
 
 		RendererBase._collectionMark++;
 
-		traverseNode.acceptTraverser(this);
+		(<ContainerNode> this._asset).acceptTraverser(this);
 
 		//sort the resulting renderables
 		if (this.renderableSorter) {
@@ -790,7 +787,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 
 		if (node.renderToImage) {
 			//new node for the container
-			//const node: ContainerNode = node.getLocalNode();
+			const localNode: ContainerNode = node.getLocalNode();
 			const boundsPicker: BoundsPicker = PickGroup.getPool(this.rootView).getBoundsPicker(node);
 
 			// a bitmap mask covers its owner's whole image (see _updateBounds), so it is drawn
@@ -799,17 +796,12 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 				&& !boundsPicker._isInFrustumInternal(this.globalRoot, this._cullPlanes, this._numCullPlanes))
 				return;
 
-			// Key the CacheRenderer on the scene-tree node so a visit
-			// from a parent cache's local tree reuses the same renderer
-			// and does not attach a CacheRenderer to a local node.
-			const keyed = node.container._containerNodes[this.node.poolId] || node;
-			// The local root is the same container as this renderer. Draw its
-			// contents into the cache; do not wrap it in another CacheRenderer.
-			// Use the scene node's local view so a visit from a parent cache
-			// reuses the same renderer instead of pooling a second one.
-			if (keyed === this.node)
-				return this;
-			const traverser: CacheRenderer = this._traverserGroup.getRenderer<CacheRenderer>(keyed.getLocalView(this.stage), keyed);
+			const traverser: CacheRenderer = this._traverserGroup.getRenderer<CacheRenderer>(localNode.getLocalView(this.stage), localNode);
+
+			// Re-bind if this is a reused renderer or the local root was
+			// re-parented since init. The listeners must sit on
+			// localNode.parent (the visited node), never a stale outer.
+			traverser.updateOuterNode();
 
 			traverser.renderableSorter = null;
 			// the bounds and blend of a renderer depend on whether it draws a bitmap mask
@@ -847,15 +839,15 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			//save colorTransform (null for CacheRenderer)
 			this._renderEntity.colorTransform = ContainerNode.nullColorTransform;
 
-			// Outside masks stay on the quad; the cached node's own mask is
-			// baked into the cache image and is dropped from the list.
-			// Use the scene node (keyed), not a parent-cache local visit
-			// node, so MASKS is cleared and own-mask state is stored on
-			// the same node the CacheRenderer observes.
-			const owners = keyed.getMaskOwners();
-			this._renderEntity.maskOwners = (owners && owners[owners.length - 1] === keyed)
-				? (owners.length > 1 ? owners.slice(0, -1) : undefined)
-				: owners;
+			// Outside masks stay on the quad. Drop any owner that is also on
+			// the CacheRenderer node (the local root's own masks, not the
+			// parent hierarchy — see maskDisabled), including nodes at or
+			// below the cache that were passed into the CacheRenderer.
+			const owners = node.getMaskOwners() || [];
+			const inner = localNode.getMaskOwners() || [];
+			const outer = owners.filter((owner) =>
+				inner.every((i) => i.container != owner.container));
+			this._renderEntity.maskOwners = outer.length ? outer : undefined;
 
 			// keep a bitmap mask image in step with the bounds of its owner
 			if (isBitmapMask && !traverser.getPaddedBounds().equals(this.getPaddedBounds()))
