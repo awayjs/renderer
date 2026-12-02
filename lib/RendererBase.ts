@@ -1079,10 +1079,16 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 
 			// Expand by descendant cache pads (already in scaled root space).
 			// Bitmap masks copy this renderer's pads, so they must not be unioned.
+			// When the owner no longer has a bitmap mask (cacheAsBitmap flipped
+			// off), detach the leftover child so it is not kept as a sibling
+			// of the stencil path and isBitmapParent does not stay set.
 			for (let i = this._numChildren - 1; i >= 0; i--) {
 				const child = this._children[i];
-				if (child.isBitmapMask)
+				if (child.isBitmapMask) {
+					if (!node.bitmapMaskNode)
+						child.onClear();
 					continue;
+				}
 
 				const cpad = child._paddedBounds;
 				const wasDirty = child._boundsDirty;
