@@ -307,15 +307,33 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		// be positionally cached, and neither can the parent cache it blends into.
 		// Local-tree IHP is driven only by ContainerNodeEvents on the outer node.
 		// Recache when an own mask is not a descendant: that mask is baked
-		// into this image and does not move with the cache, unless it inherited
-		// the same SCENE_POSITION walk from a common ancestor. Inherited
-		// ancestor masks stay on the quad; inside masks follow the local tree.
+		// into this image and does not move with the cache. A mask that is a
+		// sibling of the cache (in the parent of this node) is treated as
+		// contained, so it is not independent — except when this cache itself
+		// moved and that parent is not in the walk. Inherited ancestor masks
+		// stay on the quad; inside masks follow the local tree.
 		if (prop === HierarchicalProperty.SCENE_POSITION
 			&& !this.isBitmapMask
 			&& !this.isBitmapParent
-			&& (!node.hasIndependentOwnMask || node.hasIndependentMaskMovedWithAncestor)) {
-			this._boundsDirty = true;
-			return;
+			&& !node.hasIndependentOwnMask) {
+			// Sibling masks in the parent are not independent, but if that
+			// parent is not in this walk the cache moved relative to them.
+			const sharedParent = node.parent && node.parent.parent;
+			let siblingInParent = false;
+			if (sharedParent
+				&& sharedParent.invalidatingProperty !== HierarchicalProperty.SCENE_POSITION) {
+				const masks = node.getMasks();
+				for (let i = 0; i < masks.length; i++) {
+					if (masks[i].parent === sharedParent) {
+						siblingInParent = true;
+						break;
+					}
+				}
+			}
+			if (!siblingInParent) {
+				this._boundsDirty = true;
+				return;
+			}
 		}
 
 		super.onInvalidate();
