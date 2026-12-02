@@ -1,5 +1,5 @@
 import { AbstractionSet, IAbstraction, IAsset, UUID } from '@awayjs/core';
-import { ContainerNode, IContainer, INodePool } from '@awayjs/view';
+import { ContainerNode, IContainer } from '@awayjs/view';
 
 /**
  * CacheRenderer-owned pool for a cache's local ContainerNode tree.
@@ -9,17 +9,14 @@ import { ContainerNode, IContainer, INodePool } from '@awayjs/view';
  * root. AbstractionSet only records a node after getNewAbstraction
  * returns, so the set is overridden to serve and clear that root.
  */
-export class LocalNodePool implements INodePool {
+export class LocalNodePool {
 	public readonly id: number = UUID.Next();
 	public readonly abstractions: AbstractionSet;
-	public readonly rootContainer: IContainer;
 	public rootNode: ContainerNode;
-	public globalRoot: ContainerNode;
 
 	private static _store: IAbstraction[] = [];
 
-	constructor(rootContainer: IContainer) {
-		this.rootContainer = rootContainer;
+	constructor() {
 		this.abstractions = new LocalAbstractionSet(this);
 	}
 
@@ -59,15 +56,10 @@ export class LocalNodePool implements INodePool {
 	}
 
 	public getNode(container: IContainer): ContainerNode {
-		if (container === this.rootContainer) {
-			if (this.rootNode)
-				return this.rootNode;
-
-			const node = <ContainerNode> this.requestAbstraction(container);
-			this.rootNode = node;
-			node.init(container, this);
-			return node;
-		}
+		// ContainerNode.init uses root.getNode(root). The pool is that
+		// root argument; the stashed pool root is already this node.
+		if (<unknown> container === this || (this.rootNode && this.rootNode.container === container))
+			return this.rootNode;
 
 		return this.abstractions.getAbstraction<ContainerNode>(container);
 	}
@@ -79,7 +71,7 @@ class LocalAbstractionSet extends AbstractionSet {
 	}
 
 	public getAbstraction<T extends IAbstraction>(asset: IAsset): T {
-		if (asset === this._localPool.rootContainer && this._localPool.rootNode)
+		if (this._localPool.rootNode && asset === this._localPool.rootNode.container)
 			return <T> <unknown> this._localPool.rootNode;
 
 		return super.getAbstraction(asset);
@@ -87,7 +79,7 @@ class LocalAbstractionSet extends AbstractionSet {
 
 	public clearAbstraction(id: number, assetType: string): void {
 		const pool = this._localPool;
-		if (pool.rootNode && pool.rootContainer.id === id) {
+		if (pool.rootNode && pool.rootNode.container.id === id) {
 			pool.storeAbstraction(pool.rootNode);
 			return;
 		}

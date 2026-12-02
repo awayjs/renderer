@@ -13,6 +13,7 @@ import {
 } from '@awayjs/stage';
 import {
 	ContainerNode,
+	IContainer,
 	ContainerNodeEvent,
 	HierarchicalProperty,
 	INode,
@@ -123,10 +124,11 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 
 		this.texture = new ImageTexture2D();
 
-		this._nodePool = new LocalNodePool(node.container);
-		this._nodePool.globalRoot = <ContainerNode> this.globalRoot;
-		this._localRoot = this._nodePool.getNode(node.container);
+		this._nodePool = new LocalNodePool();
+		this._localRoot = <ContainerNode> this._nodePool.requestAbstraction(node.container);
+		this._nodePool.rootNode = this._localRoot;
 		this._localRoot.globalRoot = this.globalRoot;
+		this._localRoot.init(node.container, <IContainer> <unknown> this._nodePool);
 		this._localRoot.setParent(<ContainerNode> node);
 
 		node.addEventListener(ContainerNodeEvent.INVALIDATE_COLOR_TRANSFORM, this._onInvalidateColorTransformDelegate);

@@ -330,7 +330,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		this.view = pool.view;
 		this.stage = this.view.stage;
 		this.rootView = this.view;
-		this.globalRoot = (<ContainerNode> node).globalRoot || (<ContainerNode> node).root;
+		this.globalRoot = node.root;
 
 		this.stage.addEventListener(StageEvent.CONTEXT_CREATED, this._onContextUpdateDelegate);
 		this.stage.addEventListener(StageEvent.CONTEXT_RECREATED, this._onContextUpdateDelegate);
