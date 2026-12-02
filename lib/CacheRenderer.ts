@@ -307,23 +307,16 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		// be positionally cached, and neither can the parent cache it blends into.
 		// Local-tree IHP is driven only by ContainerNodeEvents on the outer node.
 		// Recache when an own mask is not a descendant: that mask is baked
-		// into this image and does not move with the cache. Inherited
+		// into this image and does not move with the cache, unless it inherited
+		// the same SCENE_POSITION walk from a common ancestor. Inherited
 		// ancestor masks stay on the quad; inside masks follow the local tree.
 		if (prop === HierarchicalProperty.SCENE_POSITION
 			&& !this.isBitmapMask
 			&& !this.isBitmapParent
-			&& !node.hasIndependentOwnMask
-			&& !this.isChildRecachedOnMove) {
+			&& (!node.hasIndependentOwnMask || node.hasIndependentMaskMovedWithAncestor)) {
 			this._boundsDirty = true;
 			return;
 		}
-
-		// The image this cache is drawn into changes with it. Its node
-		// reports the same move to the parent cache next.
-		if (prop === HierarchicalProperty.SCENE_POSITION)
-			this.parent.isChildRecachedOnMove = true;
-
-		this.isChildRecachedOnMove = false;
 
 		super.onInvalidate();
 
