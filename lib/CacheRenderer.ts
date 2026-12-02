@@ -46,6 +46,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 	private _onTextureInvalidate: (event: AssetEvent) => void;
 	private _onInvalidateColorTransformDelegate: (event: ContainerNodeEvent) => void;
 	private _onInvalidateMatrix3DDelegate: (event: ContainerNodeEvent) => void;
+	private _onInvalidatePositionDelegate: (event: ContainerNodeEvent) => void;
 
 	public animateUVs: boolean = false;
 
@@ -96,6 +97,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		this._onTextureInvalidate = (event: AssetEvent) => this.invalidate();
 		this._onInvalidateColorTransformDelegate = (_event: ContainerNodeEvent) => this.onInvalidateColorTransform();
 		this._onInvalidateMatrix3DDelegate = (_event: ContainerNodeEvent) => this.onInvalidateMatrix3D();
+		this._onInvalidatePositionDelegate = (_event: ContainerNodeEvent) => this.onInvalidatePosition();
 
 		this._traverserGroup = RenderGroup.getInstance(CacheRenderer);
 		this._maskGroup = RenderGroup.getInstance(DefaultRenderer);
@@ -125,6 +127,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 
 		this._parentNode.addEventListener(ContainerNodeEvent.INVALIDATE_COLOR_TRANSFORM, this._onInvalidateColorTransformDelegate);
 		this._parentNode.addEventListener(ContainerNodeEvent.INVALIDATE_MATRIX3D, this._onInvalidateMatrix3DDelegate);
+		this._parentNode.addEventListener(ContainerNodeEvent.INVALIDATE_POSITION, this._onInvalidatePositionDelegate);
 	}
 
 	public render(
@@ -309,10 +312,18 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		if (prop === HierarchicalProperty.SCENE_POSITION
 			&& !this.isBitmapMask
 			&& !this.isBitmapParent
-			&& !node.hasIndependentOwnMask) {
+			&& !node.hasIndependentOwnMask
+			&& !this.isChildRecachedOnMove) {
 			this._boundsDirty = true;
 			return;
 		}
+
+		// The image this cache is drawn into changes with it. Its node
+		// reports the same move to the parent cache next.
+		if (prop === HierarchicalProperty.SCENE_POSITION)
+			this.parent.isChildRecachedOnMove = true;
+
+		this.isChildRecachedOnMove = false;
 
 		super.onInvalidate();
 
@@ -334,9 +345,14 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		(<ContainerNode> this._asset).invalidateHierarchicalProperty(HierarchicalProperty.SCENE_TRANSFORM);
 	}
 
+	public onInvalidatePosition(): void {
+		(<ContainerNode> this._asset).invalidateHierarchicalProperty(HierarchicalProperty.SCENE_POSITION);
+	}
+
 	public onClear(): void {
 		this._parentNode.removeEventListener(ContainerNodeEvent.INVALIDATE_COLOR_TRANSFORM, this._onInvalidateColorTransformDelegate);
 		this._parentNode.removeEventListener(ContainerNodeEvent.INVALIDATE_MATRIX3D, this._onInvalidateMatrix3DDelegate);
+		this._parentNode.removeEventListener(ContainerNodeEvent.INVALIDATE_POSITION, this._onInvalidatePositionDelegate);
 		this._parentNode = undefined;
 
 		this.removeTexture(this._texture);

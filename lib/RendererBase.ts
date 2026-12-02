@@ -264,6 +264,12 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 	public isBitmapParent: boolean = false;
 
 	/**
+	 * True when a child cache recached on a move, so this cache has to
+	 * recache on the same move. Set by the child, cleared on recache.
+	 */
+	public isChildRecachedOnMove: boolean = false;
+
+	/**
 	 * Set by ContainerNode while it visits its bitmap mask node after its other content.
 	 */
 	public isBitmapMaskVisit: boolean = false;
@@ -351,6 +357,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		this.view.removeEventListener(ViewEvent.INVALIDATE_SIZE, this._onSizeInvalidateDelegate);
 
 		this.isBitmapParent = false;
+		this.isChildRecachedOnMove = false;
 
 		this.view = null;
 		this.stage = null;
