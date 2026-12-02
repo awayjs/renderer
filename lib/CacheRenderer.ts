@@ -121,9 +121,6 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 
 		this.texture = new ImageTexture2D();
 
-		// The node passed to init is the localNode from getTraverser.
-		// Listeners go on its parent (the visited outer node), as in
-		// pre-refactor RendererBase.init `_parentNode = node.parent`.
 		this._parentNode = (<ContainerNode> this.node).parent;
 
 		this._parentNode.addEventListener(ContainerNodeEvent.INVALIDATE_COLOR_TRANSFORM, this._onInvalidateColorTransformDelegate);
