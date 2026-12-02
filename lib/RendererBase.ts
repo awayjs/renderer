@@ -790,7 +790,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 				&& !boundsPicker._isInFrustumInternal(node.globalRoot, this._cullPlanes, this._numCullPlanes))
 				return;
 
-			const traverser: CacheRenderer = this._traverserGroup.getRenderer<CacheRenderer>(node.getLocalView(this.stage), node);
+			const traverser: CacheRenderer = this._traverserGroup.getRenderer<CacheRenderer>(localNode.getLocalView(this.stage), localNode);
 
 			traverser.renderableSorter = null;
 			// the bounds and blend of a renderer depend on whether it draws a bitmap mask
