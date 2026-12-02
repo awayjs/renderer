@@ -270,8 +270,6 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 
 	public rootView: View;
 
-	public globalRoot: INode;
-
 	/**
 	 *
 	 */
@@ -330,9 +328,6 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		this.view = pool.view;
 		this.stage = this.view.stage;
 		this.rootView = this.view;
-		// A cache local root stores the scene root in globalRoot; node.root
-		// is the local root itself. A scene node has no globalRoot yet.
-		this.globalRoot = node.globalRoot || node.root;
 
 		this.stage.addEventListener(StageEvent.CONTEXT_CREATED, this._onContextUpdateDelegate);
 		this.stage.addEventListener(StageEvent.CONTEXT_RECREATED, this._onContextUpdateDelegate);
@@ -361,7 +356,6 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		this.stage = null;
 		this.style = null;
 		this.rootView = null;
-		this.globalRoot = null;
 
 		this._boundsPicker = null;
 		this._activeMasksDirty = false;
@@ -793,22 +787,16 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			// a bitmap mask covers its owner's whole image (see _updateBounds), so it is drawn
 			// even when its own bounds are empty or off screen: an empty mask hides the owner
 			if (!isBitmapMask
-				&& !boundsPicker._isInFrustumInternal(this.globalRoot, this._cullPlanes, this._numCullPlanes))
+				&& !boundsPicker._isInFrustumInternal(node.globalRoot, this._cullPlanes, this._numCullPlanes))
 				return;
 
 			const traverser: CacheRenderer = this._traverserGroup.getRenderer<CacheRenderer>(localNode.getLocalView(this.stage), localNode);
-
-			// Re-bind if this is a reused renderer or the local root was
-			// re-parented since init. The listeners must sit on
-			// localNode.parent (the visited node), never a stale outer.
-			traverser.updateOuterNode();
 
 			traverser.renderableSorter = null;
 			// the bounds and blend of a renderer depend on whether it draws a bitmap mask
 			traverser.isBitmapMask = isBitmapMask;
 			traverser.setParent(this);
 			traverser.rootView = this.rootView;
-			traverser.globalRoot = this.globalRoot;
 
 			// Position-only invalidation marks pads dirty. Refresh here (not
 			// in IHP) and recache if the clipped pad size changed, or if the
@@ -868,7 +856,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		if (entity) {
 			this._pickEntity = PickGroup.getPool(this.rootView).abstractions.getAbstraction<PickEntity>(node);
 
-			if (!this._pickEntity._isInFrustumInternal(<ContainerNode>this.globalRoot, this._cullPlanes, this._numCullPlanes))
+			if (!this._pickEntity._isInFrustumInternal(<ContainerNode>node.globalRoot, this._cullPlanes, this._numCullPlanes))
 				return;
 
 			this._renderEntity = this.abstractions.getAbstraction<RenderEntity>(node);
@@ -1047,7 +1035,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			return;
 		}
 
-		this._bounds.copyFrom(this._boundsPicker.getBoxBounds(this.globalRoot, true, true));
+		this._bounds.copyFrom(this._boundsPicker.getBoxBounds(node.globalRoot, true, true));
 
 		matrix3D.transformBox(this._bounds, this._bounds);
 		matrix3D.invert();
@@ -1104,7 +1092,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 				// A nested cache may not be visited this frame (it is composed
 				// from inside this cache). A zero-plane frustum test fails only
 				// when the child has no box; onClear detaches it.
-				if (!child._boundsPicker._isInFrustumInternal(this.globalRoot, this._cullPlanes, 0)) {
+				if (!child._boundsPicker._isInFrustumInternal(node.globalRoot, this._cullPlanes, 0)) {
 					child.onClear();
 					continue;
 				}
