@@ -827,15 +827,10 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			//save colorTransform (null for CacheRenderer)
 			this._renderEntity.colorTransform = ContainerNode.nullColorTransform;
 
-			// Outside masks stay on the quad. Drop any owner that is also on
-			// the CacheRenderer node (the local root's own masks, not the
-			// parent hierarchy — see maskDisabled), including nodes at or
-			// below the cache that were passed into the CacheRenderer.
-			const owners = node.getMaskOwners() || [];
-			const inner = localNode.getMaskOwners() || [];
-			const outer = owners.filter((owner) =>
-				inner.every((i) => i.container != owner.container));
-			this._renderEntity.maskOwners = outer.length ? outer : undefined;
+			// Outside masks stay on the quad. The local root does not inherit
+			// a parent's owners; reuse the parent's list when this node is
+			// not itself a mask.
+			this._renderEntity.maskOwners = (node.getMaskId() == -1 && node.parent?.getMaskOwners()) || undefined;
 
 			// keep a bitmap mask image in step with the bounds of its owner
 			if (isBitmapMask && !traverser.getPaddedBounds().equals(this.getPaddedBounds()))
