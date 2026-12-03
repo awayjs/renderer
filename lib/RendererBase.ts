@@ -456,11 +456,6 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		//TODO refactor setTarget so that rendertextures are created before this check
 		// if (!this._stage || !this._context)
 		// 	return;
-		// Resolve deferred mask recaches before traversing, so a descendant
-		// cache can recache even when a parent cache would skip its subtree.
-		if (!this.parent)
-			CacheRenderer.flushMaskRecache();
-
 		this._maskConfig = maskConfig;
 
 		//check for mask rendering
@@ -786,27 +781,22 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 
 		if (node.renderToImage) {
 			//new node for the container
-			//const node: ContainerNode = node.getLocalNode();
+			const localNode: ContainerNode = node.getLocalNode();
 			const boundsPicker: BoundsPicker = PickGroup.getPool(this.rootView).getBoundsPicker(node);
 
 			// a bitmap mask covers its owner's whole image (see _updateBounds), so it is drawn
 			// even when its own bounds are empty or off screen: an empty mask hides the owner
 			if (!isBitmapMask
-				&& !boundsPicker._isInFrustumInternal((<ContainerNode> this._asset).root, this._cullPlanes, this._numCullPlanes))
+				&& !boundsPicker._isInFrustumInternal(node.partitionNode.globalNode, this._cullPlanes, this._numCullPlanes))
 				return;
 
-			const traverser: CacheRenderer = this._traverserGroup.getRenderer<CacheRenderer>(node.getLocalView(this.stage), node);
+			const traverser: CacheRenderer = this._traverserGroup.getRenderer<CacheRenderer>(localNode.getLocalView(this.stage), localNode);
 
 			traverser.renderableSorter = null;
 			// the bounds and blend of a renderer depend on whether it draws a bitmap mask
 			traverser.isBitmapMask = isBitmapMask;
 			traverser.setParent(this);
 			traverser.rootView = this.rootView;
-
-			// A pending mask recache is resolved here, after
-			// the whole SCENE_POSITION propagation has finished.
-			if (!isBitmapMask)
-				traverser.resolveMaskRecache();
 
 			// Position-only invalidation marks pads dirty. Refresh here (not
 			// in IHP) and recache if the clipped pad size changed, or if the
@@ -837,8 +827,10 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			//save colorTransform (null for CacheRenderer)
 			this._renderEntity.colorTransform = ContainerNode.nullColorTransform;
 
-			//save mask owners (null for CacheRenderer)
-			this._renderEntity.maskOwners = undefined;
+			// Outside masks stay on the quad. The local root does not inherit
+			// a parent's owners; reuse the parent's list when this node is
+			// not itself a mask.
+			this._renderEntity.maskOwners = (node.getMaskId() == -1 && node.parent?.getMaskOwners()) || undefined;
 
 			// keep a bitmap mask image in step with the bounds of its owner
 			if (isBitmapMask && !traverser.getPaddedBounds().equals(this.getPaddedBounds()))
@@ -859,7 +851,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		if (entity) {
 			this._pickEntity = PickGroup.getPool(this.rootView).abstractions.getAbstraction<PickEntity>(node);
 
-			if (!this._pickEntity._isInFrustumInternal(<ContainerNode>(<ContainerNode> this._asset).root, this._cullPlanes, this._numCullPlanes))
+			if (!this._pickEntity._isInFrustumInternal(node.partitionNode.globalNode, this._cullPlanes, this._numCullPlanes))
 				return;
 
 			this._renderEntity = this.abstractions.getAbstraction<RenderEntity>(node);
@@ -1038,7 +1030,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			return;
 		}
 
-		this._bounds.copyFrom(this._boundsPicker.getBoxBounds(node.root, true, true));
+		this._bounds.copyFrom(this._boundsPicker.getBoxBounds(node.partitionNode.globalNode, true, true));
 
 		matrix3D.transformBox(this._bounds, this._bounds);
 		matrix3D.invert();
@@ -1082,10 +1074,16 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 
 			// Expand by descendant cache pads (already in scaled root space).
 			// Bitmap masks copy this renderer's pads, so they must not be unioned.
+			// When the owner no longer has a bitmap mask (cacheAsBitmap flipped
+			// off), detach the leftover child so it is not kept as a sibling
+			// of the stencil path and isBitmapParent does not stay set.
 			for (let i = this._numChildren - 1; i >= 0; i--) {
 				const child = this._children[i];
-				if (child.isBitmapMask)
+				if (child.isBitmapMask) {
+					if (!node.bitmapMaskNode)
+						child.onClear();
 					continue;
+				}
 
 				const cpad = child._paddedBounds;
 				const wasDirty = child._boundsDirty;
@@ -1095,7 +1093,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 				// A nested cache may not be visited this frame (it is composed
 				// from inside this cache). A zero-plane frustum test fails only
 				// when the child has no box; onClear detaches it.
-				if (!child._boundsPicker._isInFrustumInternal((<ContainerNode> this._asset).root, this._cullPlanes, 0)) {
+				if (!child._boundsPicker._isInFrustumInternal(node.partitionNode.globalNode, this._cullPlanes, 0)) {
 					child.onClear();
 					continue;
 				}
