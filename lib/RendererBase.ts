@@ -925,7 +925,14 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			children = maskOwners[i].getMasks();
 			numChildren = children.length;
 
-			if (numChildren) {
+			// A scrollRect node is listed last and clips the owner's other
+			// masks, so it is written as its own layer to intersect them.
+			let start: number = 0;
+			let end: number = (maskOwners[i].container.scrollRect && numChildren > 1)
+				? numChildren - 1
+				: numChildren;
+
+			while (start < numChildren) {
 				this._context.setStencilActions(
 					ContextGLTriangleFace.FRONT_AND_BACK,
 					(first) ? ContextGLCompareMode.ALWAYS
@@ -946,9 +953,11 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 				this._context.clear(0, 0, 0, 0, 0, 0, ContextGLClearMask.STENCIL);
 				// for (let j: number = 0; j < numChildren; ++j)
 				// 	this._maskGroup.getRenderer(this.view.getNode(children[j])).render(true, 0, 0, newMaskConfig);
-				for (let j: number = 0; j < numChildren; ++j)
+				for (let j: number = start; j < end; ++j)
 					this._maskGroup.getRenderer(this.view, children[j]).render(true, 0, 0, newMaskConfig);
 
+				start = end;
+				end = numChildren;
 			}
 		}
 
