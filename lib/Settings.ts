@@ -9,6 +9,8 @@ export interface IRendererSettings {
 	ALPHA_CUTOFF_VALUE: number;
 
 	LINE_BUFFER_DIM: number;
+
+	DEBUG_PAD: boolean;
 }
 
 export const Settings: IRendererSettings = {
@@ -46,4 +48,11 @@ export const Settings: IRendererSettings = {
 	 * @description Dimensions for LineElements buffer, 2 or 3, 3 is standart, but more memory-expensive, we can use 2
 	 */
 	LINE_BUFFER_DIM: 2,
+
+	/**
+	 * @description Draw a magenta outline of each filtered cache's padded
+	 * bounds and a cyan outline of its unpadded content bounds onto the cache.
+	 * Off by default; a project Main can set this true to inspect padding.
+	 */
+	DEBUG_PAD: false,
 };
