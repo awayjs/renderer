@@ -61,7 +61,7 @@ export { TriangleElementsUtils } from './lib/utils/TriangleElementsUtils';
 export { LineElementsUtils } from './lib/utils/LineElementsUtils';
 
 export { RendererBase } from './lib/RendererBase';
-export { RenderGroup } from './lib/RenderGroup';
+export { RenderGroup, RenderPool } from './lib/RenderGroup';
 
 export { IRenderEntitySorter } from './lib/sort/IRenderEntitySorter';
 export { RenderableMergeSort } from './lib/sort/RenderableMergeSort';

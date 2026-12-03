@@ -1,5 +1,5 @@
 import {
-	AssetEvent,
+	EventBase,
 	IAssetClass,
 	Matrix3D,
 	PerspectiveProjection,
@@ -12,11 +12,12 @@ import {
 	ImageSampler
 } from '@awayjs/stage';
 import {
-	ContainerNode,
-	ContainerNodeEvent,
-	HierarchicalProperty,
-	INode,
-	PickGroup
+    ContainerNode,
+    ContainerNodeEvent,
+    HierarchicalProperty,
+    INode,
+    PickGroup,
+    ViewEvent
 } from '@awayjs/view';
 
 import { IMaterial } from './base/IMaterial';
@@ -29,20 +30,22 @@ import { _Stage_ElementsBase } from './base/_Stage_ElementsBase';
 import { TriangleElements, _Stage_TriangleElements } from './elements/TriangleElements';
 import { MaterialEvent } from './events/MaterialEvent';
 import { RendererBase } from './RendererBase';
-import { RenderGroup } from './RenderGroup';
+import { RenderGroup, RenderPool } from './RenderGroup';
 import { ImageTexture2D } from './textures/ImageTexture2D';
 import { Settings as StageSettings } from '@awayjs/stage';
 import { RenderEntity } from './base/RenderEntity';
 import { DefaultRenderer } from './DefaultRenderer';
 import { IRenderable } from './base/IRenderable';
 import { IRenderContainer } from './base/IRenderContainer';
+import { TextureBase } from './textures/TextureBase';
 
 export class CacheRenderer extends RendererBase implements IMaterial, IRenderable {
 	public static assetType: string = '[renderer CacheRenderer]';
 
 	private _texture: ImageTexture2D;
+	private _ownedCacheImage: Image2D | undefined;
 	private _textures: ITexture[] = [];
-	private _onTextureInvalidate: (event: AssetEvent) => void;
+	private _onTextureInvalidate: (event: EventBase) => void;
 	private _onInvalidateSceneTransform: (event: ContainerNodeEvent) => void;
 	private _onInvalidateColorTransform: (event: ContainerNodeEvent) => void;
 
@@ -92,7 +95,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 	constructor() {
 		super();
 
-		this._onTextureInvalidate = (event: AssetEvent) => this.invalidate();
+		this._onTextureInvalidate = (event: EventBase) => this.invalidate();
 		this._onInvalidateSceneTransform = (event: ContainerNodeEvent) => this.onInvalidateSceneTransform();
 		this._onInvalidateColorTransform = (event: ContainerNodeEvent) => this.onInvalidateColorTransform();
 
@@ -110,20 +113,51 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		// 	(this._abstractionPool[key] as _Render_RenderableBase)._onInvalidateMaterial();
 	}
 
-	public init(node: INode, group: RenderGroup): void {
-		super.init(node, group);
+	public init(node: INode, pool: RenderPool): void {
+		super.init(node, pool);
 
-		node.view.stage.addEventListener(StageEvent.INVALIDATE_SIZE, this._onSizeInvalidateDelegate);
+		this.stage.addEventListener(StageEvent.INVALIDATE_SIZE, this._onSizeInvalidateDelegate);
 
 		if (this._parentNode) {
-			this._parentNode.addEventListener(ContainerNodeEvent.INVALIDATE_MATRIX3D, this._onInvalidateSceneTransform);
-			this._parentNode.addEventListener(ContainerNodeEvent.INVALIDATE_COLOR_TRANSFORM, this._onInvalidateColorTransform);
+			this._parentNode.addEventListener(
+				ContainerNodeEvent.INVALIDATE_MATRIX3D, this._onInvalidateSceneTransform);
+			this._parentNode.addEventListener(
+				ContainerNodeEvent.INVALIDATE_COLOR_TRANSFORM, this._onInvalidateColorTransform);
 		}
 
 		// for check filters/blends changes
-		(<IRenderContainer> node.container)._renderObjects[group.id] = this;
+		(<IRenderContainer> node.container)._renderObjects[pool.id] = this;
 
 		this.texture = new ImageTexture2D();
+	}
+
+	public bindParent(renderer: RendererBase, isBitmapMask: boolean): void {
+		const parent = this.node.parent;
+		const changed = this.parentRenderer !== renderer
+			|| this.rootView !== renderer.rootView
+			|| this.isBitmapMask !== isBitmapMask
+			|| this._parentNode !== parent;
+
+		if (this._parentNode !== parent) {
+			this._parentNode?.removeEventListener(
+				ContainerNodeEvent.INVALIDATE_MATRIX3D, this._onInvalidateSceneTransform);
+			this._parentNode?.removeEventListener(
+				ContainerNodeEvent.INVALIDATE_COLOR_TRANSFORM, this._onInvalidateColorTransform);
+
+			this._parentNode = parent;
+
+			parent?.addEventListener(
+				ContainerNodeEvent.INVALIDATE_MATRIX3D, this._onInvalidateSceneTransform);
+			parent?.addEventListener(
+				ContainerNodeEvent.INVALIDATE_COLOR_TRANSFORM, this._onInvalidateColorTransform);
+		}
+
+		this.parentRenderer = renderer;
+		this.rootView = renderer.rootView;
+		this.isBitmapMask = isBitmapMask;
+
+		if (changed)
+			this.onInvalidate();
 	}
 
 	public render(
@@ -212,17 +246,19 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 	public _updateBounds(): void {
 		super._updateBounds();
 
-		const image =  <Image2D> this._style.image;
+    if (this.useNonNativeBlend)
+        return; // The base method borrowed the parent's target; do not resize or own it.
+
 		const pad = this._paddedBounds;
 
-		if (image) {
-			(<Image2D> this._style.image)._setSize(pad.width, pad.height);
+		if (this._ownedCacheImage) {
+			this._ownedCacheImage._setSize(pad.width, pad.height);
 		} else {
-
-			this._style.image = new Image2D(pad.width, pad.height, false);
+			this._ownedCacheImage = new Image2D(pad.width, pad.height, false);
 			this._style.sampler = new ImageSampler(false, false, false);
-			//this._view.target = this._style.image;
 		}
+
+		this._style.image = this._ownedCacheImage;
 	}
 
 	// apply blend modes and swap texture if needed
@@ -241,7 +277,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 	public addTexture(texture: ITexture): void {
 		this._textures.push(texture);
 
-		texture.addEventListener(AssetEvent.INVALIDATE, this._onTextureInvalidate);
+		texture.addEventListener(TextureBase.INVALIDATE, this._onTextureInvalidate);
 
 		this.invalidate();
 	}
@@ -249,7 +285,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 	public removeTexture(texture: ITexture): void {
 		this._textures.splice(this._textures.indexOf(texture), 1);
 
-		texture.removeEventListener(AssetEvent.INVALIDATE, this._onTextureInvalidate);
+		texture.removeEventListener(TextureBase.INVALIDATE, this._onTextureInvalidate);
 
 		this.invalidate();
 	}
@@ -270,7 +306,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		const enter: boolean = super.enterNode(node);
 
 		if (enter && node.boundsVisible)
-			this.applyEntity(node.getBoundsPrimitive(PickGroup.getInstance()));
+			this.applyEntity(node.getBoundsPrimitive(PickGroup.getPool(this.rootView)));
 
 		return enter;
 	}
@@ -298,28 +334,40 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		this.invalidate();
 	}
 
+	
 	public onClear(): void {
+		const container = this.node.container as IRenderContainer;
+		const key = this.pool.id;
 
-		this.removeTexture(this._texture);
-		this._texture.clear();
-		this._texture = null;
-		this._style.image.clear();
-		this._style.image = null;
+		this.stage.removeEventListener(
+			StageEvent.INVALIDATE_SIZE, this._onSizeInvalidateDelegate);
 
-		(<ContainerNode> this._asset).view.stage.removeEventListener(StageEvent.INVALIDATE_SIZE, this._onSizeInvalidateDelegate);
+		this._parentNode?.removeEventListener(
+			ContainerNodeEvent.INVALIDATE_MATRIX3D, this._onInvalidateSceneTransform);
+		this._parentNode?.removeEventListener(
+			ContainerNodeEvent.INVALIDATE_COLOR_TRANSFORM, this._onInvalidateColorTransform);
 
-		if (this._parentNode) {
-			this._parentNode.removeEventListener(ContainerNodeEvent.INVALIDATE_MATRIX3D, this._onInvalidateSceneTransform);
-			this._parentNode.removeEventListener(ContainerNodeEvent.INVALIDATE_COLOR_TRANSFORM, this._onInvalidateColorTransform);
+		this.view.removeEventListener(
+			ViewEvent.INVALIDATE_SIZE, this._onSizeInvalidateDelegate);
+
+		this.view.target = null;
+
+		if (container?._renderObjects[key] === this)
+			delete container._renderObjects[key];
+
+		if (this._texture) {
+			this.removeTexture(this._texture);
+			this._texture.clear();
+			this._texture = null;
 		}
 
-		const container: IRenderContainer = <IRenderContainer> (<ContainerNode> this._asset).container;
-
-		if (container)
-			delete container._renderObjects[this.group.id];
+		this._style.image = null;
+		this._ownedCacheImage?.clear();
+		this._ownedCacheImage = undefined;
 
 		super.onClear();
 	}
+
 
 	public static registerMaterial(renderMaterialClass: _IRender_MaterialClass, materialClass: IAssetClass): void {
 		RenderGroup.getInstance(CacheRenderer).registerMaterial(renderMaterialClass, materialClass);

@@ -44,7 +44,7 @@ import { _Render_MaterialBase } from './base/_Render_MaterialBase';
 import { _Render_RenderableBase } from './base/_Render_RenderableBase';
 import { RenderEntity } from './base/RenderEntity';
 import { IMapper } from './base/IMapper';
-import { RenderGroup } from './RenderGroup';
+import { RenderGroup, RenderPool } from './RenderGroup';
 
 import { IRenderEntitySorter } from './sort/IRenderEntitySorter';
 import { RenderableMergeSort } from './sort/RenderableMergeSort';
@@ -71,7 +71,6 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 
 	protected _renderMatrix: Matrix3D = new Matrix3D();
 	protected _parentNode: ContainerNode;
-	private _boundsPicker: BoundsPicker;
 	private _boundsScale: number = 1;
 	private _parentPosition: Vector3D;
 	private _maskConfig: number;
@@ -114,7 +113,6 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 	private _numCullPlanes: number = 0;
 	protected _traverserGroup: RenderGroup;
 	protected _maskGroup: RenderGroup;
-	private _pickEntity: PickEntity;
 	private _renderEntity: RenderEntity;
 
 	/**
@@ -227,6 +225,9 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 	}
 
 	public parentRenderer: RendererBase;
+	public rootView: View;
+	public isBitmapMask = false;
+	public isBitmapMaskVisit = false;
 
 	/**
 	 *
@@ -237,8 +238,8 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		return <ContainerNode> this._asset;
 	}
 
-	public get group(): RenderGroup {
-		return <RenderGroup> this._pool;
+	public get pool(): RenderPool {
+		return this._pool as RenderPool;
 	}
 
 	public view: View;
@@ -246,6 +247,9 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 	public stage: Stage;
 
 	public get blendMode(): string {
+		if (this.isBitmapMask)
+    		return BlendMode.ALPHA;
+
 		const containerBlend = <string> this.node.container.blendMode;
 
 		// native blends
@@ -274,20 +278,18 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 	/**
 	 * Creates a new RendererBase object.
 	 */
-	public init(node: INode, group: RenderGroup): void {
-		super.init(node, group);
+	public init(node: INode, pool: RenderPool): void {
+		super.init(node, pool);
 
 		this._parentNode = node.parent;
-
 		this.style = new Style();
-		this.view = node.view;
+		this.view = pool.view;
 		this.stage = this.view.stage;
+		this.rootView = this.view;
 
 		this.stage.addEventListener(StageEvent.CONTEXT_CREATED, this._onContextUpdateDelegate);
 		this.stage.addEventListener(StageEvent.CONTEXT_RECREATED, this._onContextUpdateDelegate);
 		this.view.addEventListener(ViewEvent.INVALIDATE_SIZE, this._onSizeInvalidateDelegate);
-
-		this._boundsPicker = PickGroup.getInstance().getBoundsPicker(this.node);
 
 		if (this.stage.context)
 			this._context = <IContextGL> this.stage.context;
@@ -305,11 +307,18 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		this.parentRenderer = null;
 
 		this._parentNode = null;
+		this.rootView = null;
+		this.isBitmapMask = false;
+		this.isBitmapMaskVisit = false;
 		this.view = null;
 		this.stage = null;
+		this._context = null;
 		this.style = null;
 
-		this._boundsPicker = null;
+		this._customCullPlanes = null;
+		this._cullPlanes = null;
+		this._numCullPlanes = 0;
+
 		this._activeMasksDirty = false;
 		this._activeMaskOwners = null;
 		this._renderEntity = null;
@@ -340,7 +349,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		//update mappers
 		const len: number = this._mappers.length;
 		for (let i: number = 0; i < len; i++)
-			this._mappers[i].update(node);
+			this._mappers[i].update(this.view, node);
 	}
 
 	public _addMapper(mapper: IMapper) {
@@ -439,7 +448,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 
 		this._cameraTransform = this.view.projection.transform.matrix3D;
 		this._cameraForward = this.view.projection.transform.forwardVector;
-		this._cullPlanes = this._customCullPlanes ? this._customCullPlanes : this.node.getRoot(true).view.projection.viewFrustumPlanes;
+		this._cullPlanes = this._customCullPlanes || this.rootView.projection.viewFrustumPlanes;
 		this._numCullPlanes = this._cullPlanes ? this._cullPlanes.length : 0;
 		this._maskId = (<ContainerNode> this._asset).getMaskId();
 
@@ -687,7 +696,8 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 				<ContainerNode> this._asset,
 				this._cullPlanes,
 				this._numCullPlanes,
-				PickGroup.getInstance()));
+				PickGroup.getPool(this.view)
+			));
 
 		const enter = node._collectionMark != RendererBase._collectionMark
 			&& node.isRenderable()
@@ -700,76 +710,72 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 	}
 
 	public getTraverser(rootNode: ContainerNode): IPartitionTraverser | void {
+		const isBitmapMask = this.isBitmapMaskVisit;
 
-		if (rootNode.renderToImage) {
-			//new node for the container
-			const node: ContainerNode = rootNode.getLocalNode();
-			const boundsPicker: BoundsPicker = PickGroup.getInstance().getBoundsPicker(rootNode);
+		if (!isBitmapMask && rootNode.getMaskId() !== this._maskId)
+			return;
 
-			if (!boundsPicker._isInFrustumInternal((<ContainerNode> this._asset).getRoot(true), this._cullPlanes, this._numCullPlanes))
+		if (!rootNode.renderToImage)
+			return this;
+
+		if (!isBitmapMask) {
+			const picker: BoundsPicker = PickGroup.getPool(this.rootView).getBoundsPicker(rootNode);
+
+			if (!picker._isInFrustumInternal(this.node.root, this._cullPlanes, this._numCullPlanes))
 				return;
-
-			const traverser: CacheRenderer = this._traverserGroup.getRenderer<CacheRenderer>(node);
-
-			traverser.renderableSorter = null;
-			traverser.parentRenderer = this;
-			//if (this._invalid) {
-			this._renderEntity = this.abstractions.getAbstraction<RenderEntity>(node);
-
-			// project onto camera's z-axis
-			this._renderEntity.zIndex = this._cameraTransform.position
-				.subtract(rootNode.getPosition())
-				.dotProduct(this._cameraForward) + rootNode.container.zOffset;
-
-			//save sceneTransform
-			this._renderEntity.renderSceneTransform = rootNode.getRenderMatrix3D(this._cameraTransform);
-
-			//save colorTransform (null for CacheRenderer)
-			this._renderEntity.colorTransform = ContainerNode.nullColorTransform;
-
-			//save mask owners
-			this._renderEntity.maskOwners = rootNode.getMaskOwners();
-
-			//apply CacheRenderer as renderable
-			this.applyTraversable(traverser);
-
-			return traverser;
 		}
 
-		return this;
+		const traverser = this._traverserGroup.getRenderer<CacheRenderer>(
+			rootNode.getLocalView(this.stage), rootNode);
+
+		traverser.renderableSorter = null;
+		traverser.bindParent(this, isBitmapMask);
+
+		const entity = this._renderEntity = this.abstractions.getAbstraction<RenderEntity>(rootNode);
+
+		entity.zIndex = this._cameraTransform.position
+			.subtract(rootNode.getPosition())
+			.dotProduct(this._cameraForward) + rootNode.container.zOffset;
+
+		entity.renderSceneTransform = rootNode.getRenderMatrix3D(this._cameraTransform);
+		entity.colorTransform = ContainerNode.nullColorTransform;
+		entity.maskOwners = undefined;
+
+		if (isBitmapMask && !traverser.getPaddedBounds().equals(this.getPaddedBounds()))
+			traverser.onInvalidate();
+
+		this.applyTraversable(traverser);
+		return traverser;
 	}
 
 	public applyEntity(node: ContainerNode): void {
 		const entity = node.container.getEntity();
+		const abstractions = PickGroup.getPool(this.rootView).abstractions;
 
 		if (entity) {
-			this._pickEntity = PickGroup.getInstance().abstractions.getAbstraction<PickEntity>(node);
+			const pickEntity = abstractions.getAbstraction<PickEntity>(node);
 
-			if (!this._pickEntity._isInFrustumInternal((<ContainerNode> this._asset).getRoot(true), this._cullPlanes, this._numCullPlanes))
+			if (!pickEntity._isInFrustumInternal(
+				this.node.root as ContainerNode,
+				this._cullPlanes,
+				this._numCullPlanes
+			))
 				return;
 
 			this._renderEntity = this.abstractions.getAbstraction<RenderEntity>(node);
 
-			// project onto camera's z-axis
 			this._renderEntity.zIndex = this._cameraTransform.position
 				.subtract(node.getPosition())
 				.dotProduct(this._cameraForward) + node.container.zOffset;
 
-			//save sceneTransform
 			this._renderEntity.renderSceneTransform = node.getRenderMatrix3D(this._cameraTransform);
-
-			//save colorTransform
 			this._renderEntity.colorTransform = node.getColorTransform();
-
-			//save mask owners
 			this._renderEntity.maskOwners = node.getMaskOwners();
 
-			//collect renderables
 			entity._acceptTraverser(this);
 		} else {
-			//check if we have a RenderEntity abstraction and if so, clear it!
 			this.abstractions.checkAbstraction(node)?.onClear();
-			PickGroup.getInstance().abstractions.checkAbstraction(node)?.onClear();
+			abstractions.checkAbstraction(node)?.onClear();
 		}
 	}
 
@@ -839,7 +845,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 				this._context.clear(0, 0, 0, 0, 0, 0, ContextGLClearMask.STENCIL);
 
 				for (let j: number = 0; j < numChildren; ++j)
-					this._maskGroup.getRenderer(children[j]).render(true, 0, 0, newMaskConfig);
+					this._maskGroup.getRenderer(this.view, children[j]).render(true, 0, 0, newMaskConfig);
 
 			}
 		}
@@ -900,24 +906,33 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 	protected _updateBounds(): void {
 		this._boundsDirty = false;
 
-		const node: ContainerNode = <ContainerNode> this._asset;
+		const node = this.node;
 		const matrix3D = this._renderMatrix;
 		const container = node.container;
-		const rootView = node.getRoot().view;
+		const rootView = this.rootView;
 		const pad = this._paddedBounds;
 
-		const scale = this._boundsScale = Math.min(3, rootView.height * this.stage.pixelRatio * rootView.projection.scale / 1000);
+		const scale = this._boundsScale = Math.min(
+			3,
+			rootView.height * this.stage.pixelRatio * rootView.projection.scale / 1000
+		);
 
-		if (this._parentNode) {
-			matrix3D.copyFrom(this._parentNode.getMatrix3D());
-		} else {
-			matrix3D.identity() ;
-		}
+		if (this._parentNode)
+			matrix3D.identity();
+		else
+			matrix3D.copyFrom(rootView.projection.transform.inverseMatrix3D);
 
 		if (scale !== 1)
 			matrix3D.appendScale(scale, scale, scale);
 
-		const bounds = this._boundsPicker.getBoxBounds(node, true, true);
+		if (this.isBitmapMask) {
+			matrix3D.invert();
+			pad.copyFrom(this.parentRenderer.getPaddedBounds());
+			return;
+		}
+
+		const bounds = PickGroup.getPool(rootView).getBoundsPicker(node)
+			.getBoxBounds(node.root, true, true);
 
 		if (!bounds) {
 			console.error('[CachedRenderer] Bounds invalid, supress calculation', node);
@@ -935,7 +950,6 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		matrix3D.invert();
 
 		if (this.useNonNativeBlend) {
-			//set to bounds of parent
 			const parentBounds = this.parentRenderer.getPaddedBounds();
 
 			pad.setTo(
@@ -960,40 +974,65 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 				this.stage.filterManager.computeFiltersPadding(pad, container.filters, pad);
 			}
 
-			pad.x = (pad.x - 2) | 0;
-			pad.y = (pad.y - 2) | 0;
-			pad.width = (pad.width + 4) | 0;
-			pad.height = (pad.height + 4) | 0;
-
-			let parentBounds;
-			let parentPosition;
-			if (this._parentNode) {
-				parentBounds = this.parentRenderer.getPaddedBounds();
-				parentPosition = this.parentRenderer.getParentPosition();
-				this._parentPosition = this._parentNode.getMatrix3D().position.clone();
-				this._parentPosition.scaleBy(scale);
+			if (this.blendMode === BlendMode.ALPHA) {
+				pad.width = Math.ceil(pad.right) - (pad.x = Math.floor(pad.x));
+				pad.height = Math.ceil(pad.bottom) - (pad.y = Math.floor(pad.y));
 			} else {
-				parentBounds = new Rectangle(0, 0, this.view.width * this.stage.pixelRatio, this.view.height * this.stage.pixelRatio);
-				parentPosition = new Vector3D();
-				this._parentPosition = new Vector3D();
+				pad.x = (pad.x - 2) | 0;
+				pad.y = (pad.y - 2) | 0;
+				pad.width = (pad.width + 4) | 0;
+				pad.height = (pad.height + 4) | 0;
 			}
 
-			if (pad.left < -parentPosition.x)
-				pad.left = -parentPosition.x;
+			this._parentPosition = new Vector3D();
 
-			if (pad.top < -parentPosition.y)
-				pad.top = -parentPosition.y;
+			const parentBounds = this._parentNode
+				? (this.parentRenderer._parentNode
+					? this.parentRenderer.getPaddedBounds()
+					: this.parentRenderer._getPaddedBoundsInRootSpace(scale))
+				: new Rectangle(
+					0,
+					0,
+					this.view.width * this.stage.pixelRatio,
+					this.view.height * this.stage.pixelRatio
+				);
 
-			if (pad.right > parentBounds.right - parentPosition.x)
-				pad.right = parentBounds.right - parentPosition.x;
+			if (pad.left < parentBounds.left)
+				pad.left = parentBounds.left;
 
-			if (pad.bottom > parentBounds.bottom - parentPosition.y)
-				pad.bottom = parentBounds.bottom - parentPosition.y;
+			if (pad.top < parentBounds.top)
+				pad.top = parentBounds.top;
 
-			if (pad.width * pad.height == 0) {
-				throw new Error('Cannot have image with size 0 * 0');
-			}
+			if (pad.right > parentBounds.right)
+				pad.right = parentBounds.right;
+
+			if (pad.bottom > parentBounds.bottom)
+				pad.bottom = parentBounds.bottom;
+
+			if (pad.width <= 0 || pad.height <= 0)
+				console.warn('width and height have to be positive integers');
 		}
+	}
+
+	private _getPaddedBoundsInRootSpace(scale: number): Rectangle {
+		const pad = this.getPaddedBounds();
+		const matrix = new Matrix3D();
+
+		matrix.copyFrom(this.rootView.projection.transform.inverseMatrix3D);
+
+		if (this._boundsScale !== 1)
+			matrix.appendScale(this._boundsScale, this._boundsScale, this._boundsScale);
+
+		matrix.invert();
+
+		if (scale !== 1)
+			matrix.appendScale(scale, scale, scale);
+
+		const box = new Box(pad.x, pad.y, 0, pad.width, pad.height, 0);
+
+		matrix.transformBox(box, box);
+
+		return new Rectangle(box.x, box.y, box.width, box.height);
 	}
 
 	public _initRender(target: Image2D) {

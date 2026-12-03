@@ -1,7 +1,7 @@
 import { IAssetClass } from '@awayjs/core';
-import { BitmapImage2D, IContextGL } from '@awayjs/stage';
+import { BitmapImage2D } from '@awayjs/stage';
 import { INode, PickGroup } from '@awayjs/view';
-import { RenderGroup } from './RenderGroup';
+import { RenderGroup, RenderPool } from './RenderGroup';
 import { DepthRenderer } from './DepthRenderer';
 import { DistanceRenderer } from './DistanceRenderer';
 import { RendererBase } from './RendererBase';
@@ -53,16 +53,16 @@ export class DefaultRenderer extends RendererBase {
 		this._maskGroup = RenderGroup.getInstance(DefaultRenderer);
 	}
 
-	public init(node: INode, pool: RenderGroup): void {
+	public init(node: INode, pool: RenderPool): void {
 		super.init(node, pool);
 
 		this._depthRenderer = RenderGroup
 			.getInstance(DepthRenderer)
-			.getRenderer(node);
+			.getRenderer<DepthRenderer>(this.view, node);
 
 		this._distanceRenderer = RenderGroup
 			.getInstance(DistanceRenderer)
-			.getRenderer(node);
+			.getRenderer<DistanceRenderer>(this.view, node);
 	}
 
 	/**
@@ -72,7 +72,7 @@ export class DefaultRenderer extends RendererBase {
 		const enter: boolean = super.enterNode(node);
 
 		if (enter && node.boundsVisible)
-			this.applyEntity(node.getBoundsPrimitive(PickGroup.getInstance()));
+			this.applyEntity(node.getBoundsPrimitive(PickGroup.getPool(this.view)));
 
 		return enter;
 	}
@@ -91,7 +91,7 @@ export class DefaultRenderer extends RendererBase {
 			this._renderSceneDepthToTexture();
 
 		if (this._depthPrepass)
-			this._renderDepthPrepass();
+    		this._renderDepthPrepass(enableDepthAndStencil, surfaceSelector, mipmapSelector);
 
 		//this._view.target = null;
 		super.render(enableDepthAndStencil, surfaceSelector, mipmapSelector, maskConfig);
@@ -108,10 +108,15 @@ export class DefaultRenderer extends RendererBase {
 			this._pRttBufferManager = null;
 		}
 
-		this._depthRenderer.onClear();
-		this._distanceRenderer.onClear();
+		if (this._depthRenderer?.stage)
+			this._depthRenderer.onClear();
+
+		if (this._distanceRenderer?.stage)
+			this._distanceRenderer.onClear();
+
 		this._depthRenderer = null;
 		this._distanceRenderer = null;
+		
 
 		this._depthRender = null;
 	}
@@ -119,14 +124,21 @@ export class DefaultRenderer extends RendererBase {
 	/**
 	 *
 	 */
-	private _renderDepthPrepass(): void {
-		this._depthRenderer.disableColor = true;
+	private _renderDepthPrepass(
+		enableDepthAndStencil: boolean,
+		surfaceSelector: number,
+		mipmapSelector: number
+	): void {
+		const depth = this._depthRenderer;
+		const disableColor = depth.disableColor;
 
-		this._depthRenderer.view.projection = this.view.projection;
-		this._depthRenderer.view.target = null;
-		this._depthRenderer.render();
+		depth.disableColor = true;
 
-		this._depthRenderer.disableColor = false;
+		try {
+			depth.render(enableDepthAndStencil, surfaceSelector, mipmapSelector);
+		} finally {
+			depth.disableColor = disableColor;
+		}
 	}
 
 	/**
@@ -134,16 +146,24 @@ export class DefaultRenderer extends RendererBase {
 	 */
 	private _renderSceneDepthToTexture(): void {
 		if (this._depthTextureDirty || !this._depthRender)
-			this.initDepthTexture(<IContextGL> this.stage.context);
+			this.initDepthTexture();
 
-		this._depthRenderer.render();
+		const target = this.view.target;
+
+		try {
+			this.view.target = this._depthRender;
+			this._depthRenderer.render();
+		} finally {
+			this.view.target = target;
+		}
+
+		this._depthTextureDirty = false;
 	}
 
 	/**
 	 *
 	 */
-	private initDepthTexture(context: IContextGL): void {
-		this._depthTextureDirty = false;
+	private initDepthTexture(): void {
 
 		if (this._depthRender)
 			this._depthRender.dispose();
@@ -151,9 +171,6 @@ export class DefaultRenderer extends RendererBase {
 		this._depthRender = new BitmapImage2D(
 			this._pRttBufferManager.textureWidth,
 			this._pRttBufferManager.textureHeight);
-
-		this._depthRenderer.view.target = this._depthRender;
-		this._depthRenderer.view.projection = this.view.projection;
 	}
 
 	public static registerMaterial(renderMaterialClass: _IRender_MaterialClass, materialClass: IAssetClass): void {

@@ -1,4 +1,4 @@
-import { AssetBase } from '@awayjs/core';
+import { AssetBase, EventBase } from '@awayjs/core';
 
 import { ImageBase, ImageSampler } from '@awayjs/stage';
 import { ITexture } from '../base/ITexture';
@@ -15,6 +15,15 @@ export class TextureBase extends AssetBase implements ITexture {
 	public _samplers: ImageSampler[] = [];
 
 	protected _mappingMode: MappingMode;
+
+	public static INVALIDATE: string = 'invalidateTexture';
+
+	public invalidate(): void {
+		super.invalidate();
+
+		if (this.hasEventListener(TextureBase.INVALIDATE))
+			this.dispatchEvent(new EventBase(TextureBase.INVALIDATE));
+	}
 
 	public get mappingMode(): MappingMode {
 		return this._mappingMode;
