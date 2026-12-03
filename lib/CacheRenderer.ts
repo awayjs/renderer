@@ -244,7 +244,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 	private _drawPadDebug(target: Image2D): void {
 		const stage = this.stage;
 		const pad = this._paddedBounds;
-		const bounds = this._bounds;
+		const bounds = this.getBounds();
 		const tw = target.width;
 		const th = target.height;
 		const rect = new Rectangle();
