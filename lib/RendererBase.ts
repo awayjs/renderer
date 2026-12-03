@@ -225,7 +225,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 
 	public get parent(): RendererBase | undefined {
 		return this._parent;
-	};
+	}
 
 	public setParent(parent: RendererBase | undefined) {
 		if (this._parent === parent)
@@ -402,7 +402,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		const index = this._children.indexOf(child);
 
 		if (index === this._numChildren) {
-			this._children.pop()
+			this._children.pop();
 		} else {
 			this._children.splice(index, 1)[0];
 		}
@@ -1118,7 +1118,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 
 				const matrix3D: Matrix3D = RendererBase._tmpMatrix3D;
 				matrix3D.copyFrom(rootView.projection.transform.matrix3D);
-			
+
 				matrix3D.appendScale(scale, scale, scale);
 
 				matrix3D.transformBox(box, box);
