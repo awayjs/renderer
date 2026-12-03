@@ -37,17 +37,11 @@ import { Settings as StageSettings } from '@awayjs/stage';
 import { RenderEntity } from './base/RenderEntity';
 import { DefaultRenderer } from './DefaultRenderer';
 import { IRenderable } from './base/IRenderable';
+import { Settings } from './Settings';
 import { IRenderContainer } from './base/IRenderContainer';
 
 export class CacheRenderer extends RendererBase implements IMaterial, IRenderable {
 	public static assetType: string = '[renderer CacheRenderer]';
-
-	/**
-	 * When true, each filtered cache draws a magenta outline of its padded
-	 * bounds and a cyan outline of its unpadded content bounds onto the cache.
-	 * Off by default; set from the console or a harness before the first render.
-	 */
-	public static debugPad: boolean = false;
 
 	private _texture: ImageTexture2D;
 	private _textures: ITexture[] = [];
@@ -217,7 +211,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 				targetImage.rect,
 				filters
 			);
-			if (CacheRenderer.debugPad && !useNonNativeBlend)
+			if (Settings.DEBUG_PAD && !useNonNativeBlend)
 				this._drawPadDebug(targetImage);
 		} else if (msaa) {
 			// this is fast, it should only call blitFramebuffer,
