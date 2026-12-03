@@ -3,11 +3,13 @@ import {
 	IAssetClass,
 	Matrix3D,
 	PerspectiveProjection,
+	Rectangle,
 } from '@awayjs/core';
 import {
 	AttributesBuffer,
 	Image2D,
 	ContextGLTriangleFace,
+	ContextGLClearMask,
 	StageEvent,
 	ImageSampler
 } from '@awayjs/stage';
@@ -39,6 +41,13 @@ import { IRenderContainer } from './base/IRenderContainer';
 
 export class CacheRenderer extends RendererBase implements IMaterial, IRenderable {
 	public static assetType: string = '[renderer CacheRenderer]';
+
+	/**
+	 * When true, each filtered cache draws a magenta outline of its padded
+	 * bounds and a cyan outline of its unpadded content bounds onto the cache.
+	 * Off by default; set from the console or a harness before the first render.
+	 */
+	public static debugPad: boolean = false;
 
 	private _texture: ImageTexture2D;
 	private _textures: ITexture[] = [];
@@ -208,6 +217,8 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 				targetImage.rect,
 				filters
 			);
+			if (CacheRenderer.debugPad && !useNonNativeBlend)
+				this._drawPadDebug(targetImage);
 		} else if (msaa) {
 			// this is fast, it should only call blitFramebuffer,
 			// same as in regular MSAA
@@ -228,6 +239,55 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		// pop render target after any filters,
 		// required for deep filters (when node with filter has filtered child)
 		this.stage.popRenderTarget();
+	}
+
+	private _drawPadDebug(target: Image2D): void {
+		const stage = this.stage;
+		const pad = this._paddedBounds;
+		const bounds = this._bounds;
+		const tw = target.width;
+		const th = target.height;
+		const rect = new Rectangle();
+		const edge = 2;
+
+		const fill = (x: number, y: number, w: number, h: number, r: number, g: number, b: number): void => {
+			if (w <= 0 || h <= 0)
+				return;
+			rect.setTo(x, y, w, h);
+			stage.setScissor(rect);
+			stage.clear(r, g, b, 1, 1, 0, ContextGLClearMask.COLOR);
+		};
+
+		const frame = (x: number, y: number, w: number, h: number, r: number, g: number, b: number): void => {
+			fill(x, y, w, edge, r, g, b);
+			fill(x, y + h - edge, w, edge, r, g, b);
+			fill(x, y, edge, h, r, g, b);
+			fill(x + w - edge, y, edge, h, r, g, b);
+		};
+
+		stage.setRenderTarget(target, false, 0, 0, true);
+		// Magenta: the padded cache rect, which is the texture itself.
+		frame(0, 0, tw, th, 1, 0, 1);
+
+		// Cyan: unpadded content bounds, in texture space.
+		let x = (bounds.x - pad.x) | 0;
+		let y = (bounds.y - pad.y) | 0;
+		let w = bounds.width | 0;
+		let h = bounds.height | 0;
+		if (x < 0) {
+			w += x;
+			x = 0;
+		}
+		if (y < 0) {
+			h += y;
+			y = 0;
+		}
+		if (x + w > tw)
+			w = tw - x;
+		if (y + h > th)
+			h = th - y;
+		frame(x, y, w, h, 0, 1, 1);
+		stage.setScissor(null);
 	}
 
 	public _updateBounds(): void {
