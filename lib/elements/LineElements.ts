@@ -437,6 +437,12 @@ export class LineElements extends ElementsBase {
 		this._thickness && clone.setThickness(this._thickness.clone());
 		this._colors && clone.setColors(this._colors.clone());
 
+		// Scale9 clones the line elements. Keep the stroke scale mode and
+		// half thickness, otherwise the clone falls back to HAIRLINE and a
+		// default half thickness and the stroke stops following scale.
+		clone.scaleMode = this.scaleMode;
+		clone.half_thickness = this.half_thickness;
+
 		return clone;
 	}
 
@@ -588,23 +594,40 @@ export class _Stage_LineElements extends _Stage_ElementsBase {
 		this._scale.copyFrom(renderRenderable.entity.node.getMatrix3D().decompose()[2]);
 
 		const scaleMode: LineScaleMode = lineElements.scaleMode;
-		const half_thickness: number = lineElements.half_thickness;
-		if (scaleMode == LineScaleMode.NORMAL) {
-			data[oMisc + 0] = (
-				// eslint-disable-next-line max-len
-				(half_thickness * this._scale.x / 1000 > 0.5 / (view.focalLength * view.pixelRatio))
-					? this._scale.x / 1000
-					: 0.5 / (half_thickness * view.focalLength * view.pixelRatio));
-			data[oMisc + 1] = (half_thickness * this._scale.y / 1000 > 0.5 / view.focalLength)
-				? this._scale.y / 1000
-				: 0.5 / (half_thickness * view.focalLength);
 
-		} else if (scaleMode == LineScaleMode.HAIRLINE) {
+		// Hierarchy scale from the node. The stage/view scale is not in the
+		// node matrix; it is applied later by the projection. misc is divided
+		// by 1000 so that, together with the projection, one stage unit maps
+		// to the view scale in device pixels. Both misc components are set to
+		// the same value so a stroke has one uniform thickness.
+		const sx: number = Math.abs(this._scale.x);
+		const sy: number = Math.abs(this._scale.y);
+
+		if (scaleMode == LineScaleMode.HAIRLINE) {
+			// Hairline is always 1 device pixel, independent of object and view scale.
 			data[oMisc + 0] = 1 / (view.focalLength * view.pixelRatio);
 			data[oMisc + 1] = 1 / view.focalLength;
+		} else if (scaleMode == LineScaleMode.NONE) {
+			// NONE keeps the authored thickness in device pixels at any scale.
+			data[oMisc + 0] = 1 / (view.focalLength * view.pixelRatio);
+			data[oMisc + 1] = 1 / view.focalLength;
+		} else if (scaleMode == LineScaleMode.HORIZONTAL) {
+			// HORIZONTAL: uniform thickness follows the vertical hierarchy scale
+			// (and the view scale through the projection).
+			data[oMisc + 0] = sy / 1000;
+			data[oMisc + 1] = sy / 1000;
+		} else if (scaleMode == LineScaleMode.VERTICAL) {
+			// VERTICAL: uniform thickness follows the horizontal hierarchy scale
+			// (and the view scale through the projection).
+			data[oMisc + 0] = sx / 1000;
+			data[oMisc + 1] = sx / 1000;
 		} else {
-			data[oMisc + 0] = 1 / Math.min(view.width, view.height);
-			data[oMisc + 1] = 1 / Math.min(view.width, view.height);
+			// NORMAL: uniform thickness follows the combined hierarchy scale.
+			// For a non-uniform 2x1 scale, Flash uses one in-between width for
+			// both the horizontal and vertical stroke, close to the average.
+			const uniform: number = (sx + sy) / 2;
+			data[oMisc + 0] = uniform / 1000;
+			data[oMisc + 1] = uniform / 1000;
 		}
 		data[oMisc + 2] = view.projection.near;
 	}
