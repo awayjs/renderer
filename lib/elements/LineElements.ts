@@ -24,6 +24,9 @@ export class LineElements extends ElementsBase {
 
 	public half_thickness: number = 5;
 	public scaleMode: LineScaleMode = LineScaleMode.HAIRLINE;
+	// Multiplier applied to the line-scale misc (default 1). A scale9 path
+	// can set this so thickness is computed without the owner-relative scale.
+	public thicknessScale: number = 1;
 	public dimension: number = 3;
 
 	public getThicknessScale(view: View, node: ContainerNode, strokeFlag: boolean): Vector3D {
@@ -442,6 +445,7 @@ export class LineElements extends ElementsBase {
 		// default half thickness and the stroke stops following scale.
 		clone.scaleMode = this.scaleMode;
 		clone.half_thickness = this.half_thickness;
+		clone.thicknessScale = this.thicknessScale;
 
 		return clone;
 	}
@@ -628,6 +632,11 @@ export class _Stage_LineElements extends _Stage_ElementsBase {
 			const uniform: number = (sx + sy) / 2;
 			data[oMisc + 0] = uniform / 1000;
 			data[oMisc + 1] = uniform / 1000;
+		}
+		// Hairline is already 1 device pixel and must not be scaled.
+		if (scaleMode != LineScaleMode.HAIRLINE) {
+			data[oMisc + 0] *= lineElements.thicknessScale;
+			data[oMisc + 1] *= lineElements.thicknessScale;
 		}
 		data[oMisc + 2] = view.projection.near;
 	}
