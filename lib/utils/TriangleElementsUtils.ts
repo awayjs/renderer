@@ -851,11 +851,10 @@ export class TriangleElementsUtils {
 				vx = offsetx + vx * scalex;
 				vy = offsety + vy * scaley;
 
-				vx /= scaleX;
-				vy /= scaleY;
-
-				positions[attrindex + 0] = vx + originalRect.x;
-				positions[attrindex + 1] = vy + originalRect.y;
+				// Divide the bounds origin too, so a bounds origin that is not 0
+				// stays fixed in the owner space instead of being scaled.
+				positions[attrindex + 0] = (vx + originalRect.x) / scaleX;
+				positions[attrindex + 1] = (vy + originalRect.y) / scaleY;
 
 				// we should include a stride, because buffer maybe be contecated
 				// or XYZ instead of XY

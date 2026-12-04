@@ -668,12 +668,13 @@ export class LineElementsUtils {
 			// iterate the verts and apply the translation / scale
 			// slice9Indices is vertices indeces, is not attribute indices
 			while (vindex < slice9Indices[s]) {
-				// start point
-				const vxs = originalRect.x + (offsetx + (initPos[vindex * 3 + 0] - originalRect.x) * scalex) / scaleX;
-				const vys = originalRect.y + (offsety + (initPos[vindex * 3 + 1] - originalRect.y) * scaley) / scaleY;
-				// end point
-				const vxe = originalRect.x + (offsetx + (initPos[vindex * 3 + 3] - originalRect.x) * scalex) / scaleX;
-				const vye = originalRect.y + (offsety + (initPos[vindex * 3 + 4] - originalRect.y) * scaley) / scaleY;
+				// Divide the bounds origin too, so a bounds origin that is not 0
+				// (stroke padding, decoration outside the registration point)
+				// stays fixed in the owner space instead of being scaled.
+				const vxs = (originalRect.x + offsetx + (initPos[vindex * 3 + 0] - originalRect.x) * scalex) / scaleX;
+				const vys = (originalRect.y + offsety + (initPos[vindex * 3 + 1] - originalRect.y) * scaley) / scaleY;
+				const vxe = (originalRect.x + offsetx + (initPos[vindex * 3 + 3] - originalRect.x) * scalex) / scaleX;
+				const vye = (originalRect.y + offsety + (initPos[vindex * 3 + 4] - originalRect.y) * scaley) / scaleY;
 
 				for (let i = 0; i < 2; i++) {
 					let index = attrindex;
