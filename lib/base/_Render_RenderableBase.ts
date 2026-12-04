@@ -98,6 +98,8 @@ export class _Render_RenderableBase extends AbstractionBase {
      * @returns {_Stage_ElementsBase}
      */
 	public get stageElements(): _Stage_ElementsBase {
+		this._validateElements();
+
 		if (this._elementsDirty)
 			this._updateElements();
 
@@ -203,6 +205,8 @@ export class _Render_RenderableBase extends AbstractionBase {
 	public _onInvalidateStyle(): void {
 		this._styleDirty = true;
 	}
+
+	protected _validateElements(): void {}
 
 	protected _getStageElements(): _Stage_ElementsBase {
 		throw new AbstractMethodError();
