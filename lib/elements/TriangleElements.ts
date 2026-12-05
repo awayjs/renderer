@@ -173,6 +173,9 @@ export class TriangleElements extends ElementsBase {
 		);
 	}
 
+	// strokeFlag false measures any stroke paths at zero thickness (getRect),
+	// true includes their rendered thickness (getBounds). Strokes are never
+	// dropped.
 	public getBoxBounds(
 		view: View,
 		node: ContainerNode = null,

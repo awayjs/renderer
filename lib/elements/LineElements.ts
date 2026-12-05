@@ -29,8 +29,12 @@ export class LineElements extends ElementsBase {
 	public thicknessScale: number = 1;
 	public dimension: number = 3;
 
+	// strokeFlag false does not drop strokes: the line paths are still
+	// measured, but at zero thickness for every LineScaleMode (what getRect
+	// needs). strokeFlag true adds the rendered thickness (what getBounds
+	// needs).
 	public getThicknessScale(view: View, node: ContainerNode, strokeFlag: boolean): Vector3D {
-		if (!strokeFlag && this.scaleMode == LineScaleMode.HAIRLINE) {
+		if (!strokeFlag) {
 			this._thicknessScale.identity();
 		} else {
 			if (node)
@@ -42,10 +46,10 @@ export class LineElements extends ElementsBase {
 			this._thicknessScale.y *= view.focalLength / 1000;
 
 			if (this.scaleMode == LineScaleMode.NORMAL) {
-				this._thicknessScale.x = (!strokeFlag || this.half_thickness * this._thicknessScale.x > 0.5)
+				this._thicknessScale.x = this.half_thickness * this._thicknessScale.x > 0.5
 					? this.half_thickness
 					: this._thicknessScale.x ? 0.5 / this._thicknessScale.x : 0;
-				this._thicknessScale.y = (!strokeFlag || this.half_thickness * this._thicknessScale.y > 0.5)
+				this._thicknessScale.y = this.half_thickness * this._thicknessScale.y > 0.5
 					? this.half_thickness
 					: this._thicknessScale.y ? 0.5 / this._thicknessScale.y : 0;
 			} else if (this.scaleMode == LineScaleMode.HAIRLINE) {
@@ -124,6 +128,8 @@ export class LineElements extends ElementsBase {
 		);
 	}
 
+	// strokeFlag false measures the line paths at zero thickness, true
+	// includes the rendered thickness (see getThicknessScale).
 	public getBoxBounds(
 		view: View,
 		node: ContainerNode = null,
