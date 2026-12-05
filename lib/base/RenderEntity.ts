@@ -92,6 +92,10 @@ export class RenderEntity extends AbstractionBase implements IAbstractionPool {
 
 	public onInvalidate(): void {
 		super.onInvalidate();
+
+		// A node change (transform, hierarchy, scale9Grid) is passed on to
+		// the renderables so they can flag node-dependent state.
+		this.abstractions.forEach((renderable: _Render_RenderableBase) => renderable.onInvalidate());
 	}
 
 	public _onInvalidateElements(): void {
