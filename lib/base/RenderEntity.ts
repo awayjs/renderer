@@ -4,7 +4,7 @@ import { Stage } from '@awayjs/stage';
 
 import { _IRender_RenderableClass } from './_IRender_RenderableClass';
 
-import { ContainerNode, IContainer } from '@awayjs/view';
+import { ContainerNode, ContainerNodeEvent, IContainer } from '@awayjs/view';
 import { RendererBase } from '../RendererBase';
 import { _Render_RenderableBase } from './_Render_RenderableBase';
 import { IRenderContainer } from './IRenderContainer';
@@ -18,6 +18,8 @@ export class RenderEntity extends AbstractionBase implements IAbstractionPool {
 	private static _renderRenderableClassPool: Record<string,  _IRender_RenderableClass> = {};
 
 	public readonly abstractions: AbstractionSet;
+
+	private _onInvalidateScale9Delegate: (event: ContainerNodeEvent) => void;
 
 	/**
      *
@@ -59,6 +61,8 @@ export class RenderEntity extends AbstractionBase implements IAbstractionPool {
 		super();
 
 		this.abstractions = new AbstractionSet(this);
+
+		this._onInvalidateScale9Delegate = (_event: ContainerNodeEvent) => this._onInvalidateElements();
 	}
 
 	/**
@@ -70,9 +74,12 @@ export class RenderEntity extends AbstractionBase implements IAbstractionPool {
 		super.init(node, renderer);
 
 		(<IRenderContainer> node.container)._renderObjects[renderer.id] = this;
+
+		node.addEventListener(ContainerNodeEvent.INVALIDATE_SCALE9, this._onInvalidateScale9Delegate);
 	}
 
 	public onClear(): void {
+		this.node.removeEventListener(ContainerNodeEvent.INVALIDATE_SCALE9, this._onInvalidateScale9Delegate);
 
 		this.abstractions.forEach((renderable: _Render_RenderableBase) => renderable.onClear());
 
@@ -95,8 +102,7 @@ export class RenderEntity extends AbstractionBase implements IAbstractionPool {
 	}
 
 	public _onInvalidateElements(): void {
-		// for (const key in this._abstractionPool)
-		// 	(this._abstractionPool[key] as _Render_RenderableBase)._onInvalidateElements();
+		this.abstractions.forEach((renderable: _Render_RenderableBase) => renderable._onInvalidateElements());
 	}
 
 	public _onInvalidateMaterial(): void {
