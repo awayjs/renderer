@@ -671,6 +671,9 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 
 				i = index;
 				r = renderRenderable;
+				// Compare the entity's mask owners, the same list applied above.
+				// A cache quad takes its parent's owners, so the node's own list
+				// can differ and would break the batch without a change.
 				do {
 					///console.log("maskOwners", renderRenderable2.maskOwners);
 					r.draw();
@@ -681,7 +684,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 					r = renderRenderables[i];
 
 				} while (r.renderMaterial == renderMaterial
-						&& !(this._activeMasksDirty = this._checkMaskOwners(r.entity.node.getMaskOwners())));
+						&& !(this._activeMasksDirty = this._checkMaskOwners(r.entity.maskOwners)));
 
 				renderMaterial && renderMaterial.deactivatePass();
 			}
@@ -790,7 +793,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 				&& !boundsPicker._isInFrustumInternal(node.partitionNode.globalNode, this._cullPlanes, this._numCullPlanes))
 				return;
 
-			const traverser: CacheRenderer = this._traverserGroup.getRenderer<CacheRenderer>(localNode.getLocalView(this.stage), localNode);
+			const traverser: CacheRenderer = this._traverserGroup.getRenderer<CacheRenderer>(node.getLocalView(this.stage), localNode);
 
 			traverser.renderableSorter = null;
 			// the bounds and blend of a renderer depend on whether it draws a bitmap mask
@@ -830,7 +833,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			// Outside masks stay on the quad. The local root does not inherit
 			// a parent's owners; reuse the parent's list when this node is
 			// not itself a mask.
-			this._renderEntity.maskOwners = (node.getMaskId() == -1 && node.parent?.getMaskOwners()) || undefined;
+			this._renderEntity.maskOwners = (node.getMaskId() == -1 && node.parent.getMaskOwners()) || undefined;
 
 			// keep a bitmap mask image in step with the bounds of its owner
 			if (isBitmapMask && !traverser.getPaddedBounds().equals(this.getPaddedBounds()))
