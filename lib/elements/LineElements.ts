@@ -588,7 +588,7 @@ export class _Stage_LineElements extends _Stage_ElementsBase {
 			);
 			this.activateVertexBufferVO(renderElements.thicknessIndex, lineElements.thickness);
 
-			if (shader.uvIndex >= 0) {
+			if (shader.uvIndex >= 0 && !shader.usesUVTransform) {
 				this.activateVertexBufferVO(shader.uvIndex, lineElements.positions, 2);
 			}
 
