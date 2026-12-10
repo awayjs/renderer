@@ -108,8 +108,8 @@ export class DefaultRenderer extends RendererBase {
 			this._pRttBufferManager = null;
 		}
 
-		this._depthRenderer.onClear();
-		this._distanceRenderer.onClear();
+		// The depth and distance renderers are abstractions of the same node, so the
+		// node's clear releases them itself, in id order, and may do so before this one.
 		this._depthRenderer = null;
 		this._distanceRenderer = null;
 
