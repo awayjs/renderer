@@ -139,8 +139,9 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		mipmapSelector: number = 0,
 		maskConfig: number = 0
 	): void {
-		// the traversal culls against the projection of the pad known so far
-		const target = <Image2D> this.view.target;
+		// the traversal culls against the projection of the pad known so far,
+		// which on a first render is the image just sized for that pad
+		const target = <Image2D> (this.view.target || this._style.image);
 
 		if (target)
 			this._initRender(target);
