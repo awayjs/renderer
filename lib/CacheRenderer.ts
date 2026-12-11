@@ -140,7 +140,7 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		maskConfig: number = 0
 	): void {
 		// the traversal culls against the projection of the pad known so far
-		const target = <Image2D> this.view.target;
+		const target = <Image2D> (this.useNonNativeBlend ? this.parent.style.image : this._style.image);
 
 		if (target)
 			this._initRender(target);
