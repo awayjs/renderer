@@ -766,12 +766,25 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 
 		const enter = node._collectionMark != RendererBase._collectionMark
 			&& node.isRenderable()
+			&& this._blendInLayer(node)
 			&& maskOrFrustrum
 			&& node.getMaskId() == this._maskId;
 
 		node._collectionMark = RendererBase._collectionMark;
 
 		return enter;
+	}
+
+	// ALPHA and ERASE are drawn only inside a layer, as in Flash: inside a CacheRenderer,
+	// or, for the cache root itself, when the parent renderer is a CacheRenderer
+	private _blendInLayer(node: ContainerNode): boolean {
+		const blendMode = node.container.blendMode;
+
+		if ((blendMode !== BlendMode.ALPHA && blendMode !== BlendMode.ERASE) || node.getMaskId() != -1)
+			return true;
+
+		return this instanceof CacheRenderer
+			&& (node !== this.node || this.parent instanceof CacheRenderer);
 	}
 
 	public getTraverser(node: ContainerNode): IPartitionTraverser | void {
@@ -782,7 +795,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		if (!isBitmapMask && node.getMaskId() != this._maskId)
 			return;
 
-		if (node.renderToImage) {
+		if (this._blendInLayer(node) && node.renderToImage) {
 			//new node for the container
 			const localNode: ContainerNode = node.getLocalNode();
 			const boundsPicker: BoundsPicker = PickGroup.getPool(this.rootView).getBoundsPicker(node);
