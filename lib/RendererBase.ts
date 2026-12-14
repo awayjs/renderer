@@ -776,7 +776,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 	}
 
 	// ALPHA and ERASE are drawn only inside a layer, as in Flash
-	private _blendInLayer(node: ContainerNode): boolean {
+	private _blendInLayer(node: INode): boolean {
 		const blendMode = node.container.blendMode;
 
 		return (blendMode !== BlendMode.ALPHA && blendMode !== BlendMode.ERASE)
