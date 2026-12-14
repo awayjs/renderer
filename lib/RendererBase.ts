@@ -775,16 +775,12 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		return enter;
 	}
 
-	// ALPHA and ERASE are drawn only inside a layer, as in Flash: inside a CacheRenderer,
-	// or, for the cache root itself, when the parent renderer is a CacheRenderer
+	// ALPHA and ERASE are drawn only inside a layer, as in Flash
 	private _blendInLayer(node: ContainerNode): boolean {
 		const blendMode = node.container.blendMode;
 
-		if ((blendMode !== BlendMode.ALPHA && blendMode !== BlendMode.ERASE) || node.getMaskId() != -1)
-			return true;
-
-		return this instanceof CacheRenderer
-			&& (node !== this.node || this.parent instanceof CacheRenderer);
+		return (blendMode !== BlendMode.ALPHA && blendMode !== BlendMode.ERASE)
+			|| this.assetType == CacheRenderer.assetType;
 	}
 
 	public getTraverser(node: ContainerNode): IPartitionTraverser | void {
