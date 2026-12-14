@@ -88,6 +88,11 @@ export class _Shader_ImageTexture2D extends _Shader_ImageTexture {
 
 		let temp: ShaderRegisterElement;
 
+		// uv.w is t for drawTriangles uvtData, and 1 otherwise
+		temp = regCache.getFreeFragmentVectorTemp();
+		code += 'div ' + temp + '.xy, ' + inputReg + ', ' + inputReg + '.wwww\n';
+		inputReg = temp;
+
 		//modify depending on mapping mode
 		if ((<Texture2D> this.texture).mappingMode == MappingMode.RADIAL) {
 			temp = regCache.getFreeFragmentVectorTemp();

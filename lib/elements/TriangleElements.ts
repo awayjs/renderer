@@ -1019,20 +1019,14 @@ export class _Render_TriangleElements extends _Render_ElementsBase {
 		registerCache.getFreeVertexConstant();
 		shader.viewMatrixIndex = viewMatrixReg.index * 4;
 
-		// the w of the uv attribute is t, which makes the hardware interpolate the uvs with perspective
-		const perspective = (target: string) => shader.uvDependencies > 0
-			? 'div ' + target + ', ' + target + ', ' + sharedRegisters.uvInput + '.wwww\n'
-			: '';
-
 		if (shader.projectionDependencies > 0) {
 			sharedRegisters.projectionFragment = registerCache.getFreeVarying();
 			const temp: ShaderRegisterElement = registerCache.getFreeVertexVectorTemp();
 			code += 'm44 ' + temp + ', ' + position + ', ' + viewMatrixReg + '\n' +
 				'mov ' + sharedRegisters.projectionFragment + ', ' + temp + '\n' +
-				perspective(temp.toString()) +
 				'mov op, ' + temp + '\n';
 		} else {
-			code += 'm44 op, ' + position + ', ' + viewMatrixReg + '\n' + perspective('op');
+			code += 'm44 op, ' + position + ', ' + viewMatrixReg + '\n';
 		}
 
 		//Calculate the (possibly animated) UV coordinates.
@@ -1053,6 +1047,10 @@ export class _Render_TriangleElements extends _Render_ElementsBase {
 			} else {
 				code += 'mov ' + sharedRegisters.uvVarying + ', ' + sharedRegisters.animatedUV + '\n';
 			}
+
+			// uv.w is t for drawTriangles uvtData, and 1 otherwise
+			code += 'mul ' + sharedRegisters.uvVarying + '.xy, ' + sharedRegisters.uvVarying + '.xy, '
+				+ sharedRegisters.uvInput + '.wwww\n';
 		}
 
 		return code;
