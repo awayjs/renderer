@@ -25,6 +25,9 @@ export interface IMaterial extends IAsset
 
 	animateUVs: boolean;
 
+	// uv.w is t (drawTriangles uvtData)
+	perspectiveUVs?: boolean;
+
 	blendMode: string;
 
 	useColorTransform: boolean;

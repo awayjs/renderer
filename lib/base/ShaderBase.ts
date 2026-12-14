@@ -109,6 +109,10 @@ export class ShaderBase implements IShaderBase {
 		return this._renderMaterial;
 	}
 
+	public get usesPerspectiveUVs(): boolean {
+		return !!this._renderMaterial.material.perspectiveUVs;
+	}
+
 	public get programData(): ProgramData {
 		if (this._invalidProgram)
 			this._updateProgram();

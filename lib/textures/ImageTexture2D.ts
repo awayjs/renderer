@@ -88,10 +88,16 @@ export class _Shader_ImageTexture2D extends _Shader_ImageTexture {
 
 		let temp: ShaderRegisterElement;
 
-		// uv.w is t for drawTriangles uvtData, and 1 otherwise
-		temp = regCache.getFreeFragmentVectorTemp();
-		code += 'div ' + temp + '.xy, ' + inputReg + ', ' + inputReg + '.wwww\n';
-		inputReg = temp;
+		// uvt: divide by w (t), with w = 0 giving uv 0
+		if (this._shader.usesPerspectiveUVs) {
+			const w = regCache.getFreeFragmentSingleTemp();
+			temp = regCache.getFreeFragmentVectorTemp();
+
+			code += 'seq ' + w + ' #native vec4(0.0) native#, ' + inputReg + '.w\n';
+			code += 'add ' + w + ', ' + w + ', ' + inputReg + '.w\n';
+			code += 'div ' + temp + '.xy, ' + inputReg + ', ' + w + '\n';
+			inputReg = temp;
+		}
 
 		//modify depending on mapping mode
 		if ((<Texture2D> this.texture).mappingMode == MappingMode.RADIAL) {

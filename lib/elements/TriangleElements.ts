@@ -1048,9 +1048,10 @@ export class _Render_TriangleElements extends _Render_ElementsBase {
 				code += 'mov ' + sharedRegisters.uvVarying + ', ' + sharedRegisters.animatedUV + '\n';
 			}
 
-			// uv.w is t for drawTriangles uvtData, and 1 otherwise
-			code += 'mul ' + sharedRegisters.uvVarying + '.xy, ' + sharedRegisters.uvVarying + '.xy, '
-				+ sharedRegisters.uvInput + '.wwww\n';
+			// uvt: uv.w is t
+			if (shader.usesPerspectiveUVs)
+				code += 'mul ' + sharedRegisters.uvVarying + '.xy, ' + sharedRegisters.uvVarying + '.xy, '
+					+ sharedRegisters.uvInput + '.wwww\n';
 		}
 
 		return code;
