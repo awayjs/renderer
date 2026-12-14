@@ -201,6 +201,7 @@ export class ShaderBase implements IShaderBase {
 	public useBothSides: boolean;
 	public usesUVTransform: boolean;
 	public usesColorTransform: boolean;
+	public usesPerspectiveUVs: boolean;
 	public alphaThreshold: number;
 
 	//set ambient values to default
@@ -429,6 +430,8 @@ export class ShaderBase implements IShaderBase {
 		this._renderMaterial.renderElements._includeDependencies(this);
 
 		this._pass._includeDependencies(this);
+
+		this.usesPerspectiveUVs = this._renderMaterial.material.perspectiveUVs;
 
 		//this.usesCommonData = this.usesCurves || this.usesCommonData;
 	}

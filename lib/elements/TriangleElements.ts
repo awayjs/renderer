@@ -1023,8 +1023,8 @@ export class _Render_TriangleElements extends _Render_ElementsBase {
 			sharedRegisters.projectionFragment = registerCache.getFreeVarying();
 			const temp: ShaderRegisterElement = registerCache.getFreeVertexVectorTemp();
 			code += 'm44 ' + temp + ', ' + position + ', ' + viewMatrixReg + '\n' +
-                'mov ' + sharedRegisters.projectionFragment + ', ' + temp + '\n' +
-                'mov op, ' + temp + '\n';
+				'mov ' + sharedRegisters.projectionFragment + ', ' + temp + '\n' +
+				'mov op, ' + temp + '\n';
 		} else {
 			code += 'm44 op, ' + position + ', ' + viewMatrixReg + '\n';
 		}
@@ -1047,6 +1047,11 @@ export class _Render_TriangleElements extends _Render_ElementsBase {
 			} else {
 				code += 'mov ' + sharedRegisters.uvVarying + ', ' + sharedRegisters.animatedUV + '\n';
 			}
+
+			// uvt: uv.w is t
+			if (shader.usesPerspectiveUVs)
+				code += 'mul ' + sharedRegisters.uvVarying + '.xy, ' + sharedRegisters.uvVarying + '.xy, '
+					+ sharedRegisters.uvInput + '.wwww\n';
 		}
 
 		return code;

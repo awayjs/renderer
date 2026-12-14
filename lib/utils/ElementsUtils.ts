@@ -370,7 +370,7 @@ export class ElementsUtils {
 		if (output.count < count + offset)
 			output.count = count + offset;
 
-		const scaleArray: Float32Array = new Float32Array([scaleA, scaleB, scaleC]);
+		const scaleArray: Float32Array = new Float32Array([scaleA, scaleB, scaleC, 1]);
 		const values: ArrayBufferView = output.get(count, offset);
 		const outputStride: number = output.stride;
 		const outputDim: number = output.dimensions;

@@ -766,12 +766,21 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 
 		const enter = node._collectionMark != RendererBase._collectionMark
 			&& node.isRenderable()
+			&& this._blendInLayer(node)
 			&& maskOrFrustrum
 			&& node.getMaskId() == this._maskId;
 
 		node._collectionMark = RendererBase._collectionMark;
 
 		return enter;
+	}
+
+	// ALPHA and ERASE are drawn only inside a layer, as in Flash
+	private _blendInLayer(node: ContainerNode): boolean {
+		const blendMode = node.container.blendMode;
+
+		return (blendMode !== BlendMode.ALPHA && blendMode !== BlendMode.ERASE)
+			|| this.assetType == CacheRenderer.assetType;
 	}
 
 	public getTraverser(node: ContainerNode): IPartitionTraverser | void {
@@ -782,7 +791,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		if (!isBitmapMask && node.getMaskId() != this._maskId)
 			return;
 
-		if (node.renderToImage) {
+		if (node.renderToImage && this._blendInLayer(node)) {
 			//new node for the container
 			const localNode: ContainerNode = node.getLocalNode();
 			const boundsPicker: BoundsPicker = PickGroup.getPool(this.rootView).getBoundsPicker(node);
@@ -827,8 +836,12 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			//save sceneTransform
 			this._renderEntity.renderSceneTransform = node.getRenderMatrix3D(this._cameraTransform);
 
-			//save colorTransform (null for CacheRenderer)
-			this._renderEntity.colorTransform = ContainerNode.nullColorTransform;
+			// a CacheRenderer has its colour transform inside the image, unless it has filters,
+			// which Flash applies before the colour transform
+			const filters = node.container.filters;
+			this._renderEntity.colorTransform = (filters && filters.length > 0)
+				? node.getColorTransform()
+				: ContainerNode.nullColorTransform;
 
 			// Outside masks stay on the quad. The local root does not inherit
 			// a parent's owners; reuse the parent's list when this node is
