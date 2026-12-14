@@ -795,7 +795,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		if (!isBitmapMask && node.getMaskId() != this._maskId)
 			return;
 
-		if (this._blendInLayer(node) && node.renderToImage) {
+		if (node.renderToImage && this._blendInLayer(node)) {
 			//new node for the container
 			const localNode: ContainerNode = node.getLocalNode();
 			const boundsPicker: BoundsPicker = PickGroup.getPool(this.rootView).getBoundsPicker(node);
