@@ -45,16 +45,15 @@ export class LineElements extends ElementsBase {
 			this._thicknessScale.x *= view.focalLength * view.pixelRatio / 1000;
 			this._thicknessScale.y *= view.focalLength / 1000;
 
-			if (this.scaleMode == LineScaleMode.NORMAL) {
-				this._thicknessScale.x = this.half_thickness * this._thicknessScale.x > 0.5
-					? this.half_thickness
-					: this._thicknessScale.x ? 0.5 / this._thicknessScale.x : 0;
-				this._thicknessScale.y = this.half_thickness * this._thicknessScale.y > 0.5
-					? this.half_thickness
-					: this._thicknessScale.y ? 0.5 / this._thicknessScale.y : 0;
-			} else if (this.scaleMode == LineScaleMode.HAIRLINE) {
+			// Flash measures every stroke except hairline at its local
+			// thickness, whatever its LineScaleMode.
+			if (this.scaleMode == LineScaleMode.HAIRLINE) {
 				this._thicknessScale.x = this._thicknessScale.x ? 0.5 / this._thicknessScale.x : 0;
 				this._thicknessScale.y = this._thicknessScale.y ? 0.5 / this._thicknessScale.y : 0;
+			} else {
+				// no minimum screen width, as in Flash
+				this._thicknessScale.x = this.half_thickness;
+				this._thicknessScale.y = this.half_thickness;
 			}
 		}
 
