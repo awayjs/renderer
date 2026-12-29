@@ -75,6 +75,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 	private _boundsPicker: BoundsPicker;
 	private _boundsScale: number = 1;
 	protected _filterScale: number = 1;
+	private _drawScale: number = 1;
 	private _maskConfig: number;
 	private _maskId: number;
 	private _activeMasksDirty: boolean;
@@ -793,6 +794,13 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			return;
 
 		if (node.renderToImage && this._blendInLayer(node)) {
+			// a singular draw matrix collapses the cached object
+			if (this.rootView.target) {
+				const raw = this.rootView.projection.transform.matrix3D._rawData;
+				const determinant = raw[0] * raw[5] - raw[1] * raw[4];
+				if (!determinant || !isFinite(determinant))
+					return;
+			}
 			//new node for the container
 			const localNode: ContainerNode = node.getLocalNode();
 			const boundsPicker: BoundsPicker = PickGroup.getPool(this.rootView).getBoundsPicker(node);
@@ -813,7 +821,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 
 			// recache when the draw matrix scale changed
 			if (this.rootView.target && !traverser._boundsDirty
-				&& traverser._boundsScale !== traverser._filterScale * traverser._getDrawScale())
+				&& traverser._drawScale !== traverser._getDrawScale())
 				traverser.onInvalidate();
 
 			// Position-only invalidation marks pads dirty. Refresh here (not
@@ -1045,9 +1053,10 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 
 		// the camera matrix is the inverse of the draw matrix
 		const raw = rootView.projection.transform.matrix3D._rawData;
+		// geometric mean of both axes; exact for uniform scales
 		const scale = 1 / Math.sqrt(Math.abs(raw[0] * raw[5] - raw[1] * raw[4]));
 
-		return scale > 0 && Math.abs(scale - 1) > 0.0001 ? scale : 1;
+		return isFinite(scale) && scale > 0 && Math.abs(scale - 1) > 0.0001 ? scale : 1;
 	}
 
 	protected _updateBounds(): void {
@@ -1059,10 +1068,19 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		const rootView = this.rootView;
 		const pad = this._paddedBounds;
 
-		const viewScale = this._filterScale =
-			Math.min(3, rootView.height * this.stage.pixelRatio * rootView.projection.scale / 1000);
+		let viewScale = Math.min(3, rootView.height * this.stage.pixelRatio * rootView.projection.scale / 1000);
+		const drawScale = this._drawScale = this._getDrawScale();
 		// cache at the drawn size, filters keep their pixel size
-		const scale = this._boundsScale = viewScale * this._getDrawScale();
+		let scale = viewScale * drawScale;
+
+		// limit cache size and keep the content within the camera far plane
+		if (drawScale > 1 && scale > 3) {
+			scale = 3;
+			viewScale = scale / drawScale;
+		}
+
+		this._boundsScale = scale;
+		this._filterScale = viewScale;
 
 		matrix3D.identity();
 
