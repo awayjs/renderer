@@ -1,0 +1,64 @@
+name: Notify AwayFL TestSuite
+
+on:
+  push:
+    branches:
+      - dev
+    paths:
+      - package.json
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          # need the commit before the push to compare the version field
+          fetch-depth: 0
+
+      - name: Check whether the version changed
+        id: check
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          name=$(node -p "require('./package.json').name")
+          new_version=$(node -p "require('./package.json').version")
+          echo "package=$name" >> "$GITHUB_OUTPUT"
+          echo "version=$new_version" >> "$GITHUB_OUTPUT"
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "No previous commit to compare against; treating this as a version change."
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          old_version=$(git show "$BEFORE:package.json" | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version" 2>/dev/null || echo "")
+          if [ "$old_version" = "$new_version" ]; then
+            echo "$name version unchanged ($new_version); not notifying the testsuite."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "$name version changed: ${old_version:-none} -> $new_version"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Dispatch away-module-updated to awayfl/awayfl-testsuite
+        if: steps.check.outputs.changed == 'true'
+        env:
+          DISPATCH_TOKEN: ${{ secrets.TESTSUITE_DISPATCH_TOKEN }}
+          PACKAGE: ${{ steps.check.outputs.package }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          if [ -z "$DISPATCH_TOKEN" ]; then
+            echo "::error::TESTSUITE_DISPATCH_TOKEN secret is not available to this repository."
+            exit 1
+          fi
+          payload=$(node -p 'JSON.stringify({event_type: "away-module-updated", client_payload: {package: process.env.PACKAGE, version: process.env.VERSION, repo: process.env.GITHUB_REPOSITORY, sha: process.env.GITHUB_SHA}})')
+          curl -fsS -X POST \
+            -H "Authorization: Bearer $DISPATCH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/awayfl/awayfl-testsuite/dispatches \
+            -d "$payload"
+          echo "Dispatched away-module-updated for $PACKAGE@$VERSION."
