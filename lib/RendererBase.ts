@@ -74,6 +74,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 	protected _renderMatrix: Matrix3D = new Matrix3D();
 	private _boundsPicker: BoundsPicker;
 	private _boundsScale: number = 1;
+	protected _filterScale: number = 1;
 	private _maskConfig: number;
 	private _maskId: number;
 	private _activeMasksDirty: boolean;
@@ -810,6 +811,11 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			traverser.setParent(this);
 			traverser.rootView = this.rootView;
 
+			// recache when the draw matrix scale changed
+			if (this.rootView.target && !traverser._boundsDirty
+				&& traverser._boundsScale !== traverser._filterScale * traverser._getDrawScale())
+				traverser.onInvalidate();
+
 			// Position-only invalidation marks pads dirty. Refresh here (not
 			// in IHP) and recache if the clipped pad size changed, or if the
 			// pad is clipped on an axis and the visible window on that axis
@@ -1030,6 +1036,20 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			this._renderObjects[key]._onInvalidateStyle();
 	}
 
+	// scale of the 2D matrix on a render-to-image view (e.g. a draw matrix)
+	private _getDrawScale(): number {
+		const rootView = this.rootView;
+
+		if (!rootView.target)
+			return 1;
+
+		// the camera matrix is the inverse of the draw matrix
+		const raw = rootView.projection.transform.matrix3D._rawData;
+		const scale = 1 / Math.sqrt(Math.abs(raw[0] * raw[5] - raw[1] * raw[4]));
+
+		return scale > 0 && Math.abs(scale - 1) > 0.0001 ? scale : 1;
+	}
+
 	protected _updateBounds(): void {
 		this._boundsDirty = false;
 
@@ -1039,7 +1059,10 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		const rootView = this.rootView;
 		const pad = this._paddedBounds;
 
-		const scale = this._boundsScale = Math.min(3, rootView.height * this.stage.pixelRatio * rootView.projection.scale / 1000);
+		const viewScale = this._filterScale =
+			Math.min(3, rootView.height * this.stage.pixelRatio * rootView.projection.scale / 1000);
+		// cache at the drawn size, filters keep their pixel size
+		const scale = this._boundsScale = viewScale * this._getDrawScale();
 
 		matrix3D.identity();
 
@@ -1082,7 +1105,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			);
 
 			if (container.filters && container.filters.length > 0) {
-				container.filters.forEach((e) => e && (e.imageScale = scale));
+				container.filters.forEach((e) => e && (e.imageScale = viewScale));
 				this.stage.filterManager.computeFiltersPadding(pad, container.filters, pad);
 			}
 
