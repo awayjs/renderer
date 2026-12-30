@@ -76,6 +76,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 	private _boundsScale: number = 1;
 	protected _filterScale: number = 1;
 	private _drawScale: number = 1;
+	private _globalPlanes: Plane3D[];
 	private _maskConfig: number;
 	private _maskId: number;
 	private _activeMasksDirty: boolean;
@@ -515,6 +516,8 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		this._cameraForward = this.view.projection.transform.forwardVector;
 		this._cullPlanes = this._customCullPlanes ? this._customCullPlanes : this.view.projection.viewFrustumPlanes;
 		this._numCullPlanes = this._cullPlanes ? this._cullPlanes.length : 0;
+		// bounds are relative to the global node, so express planes in that space
+		this._cullPlanes = this._planesInGlobalSpace((<ContainerNode> this._asset).partitionNode.globalNode);
 		this._maskId = (<ContainerNode> this._asset).getMaskId();
 
 		RendererBase._collectionMark++;
@@ -785,6 +788,27 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			|| this.assetType == CacheRenderer.assetType;
 	}
 
+
+	// Map world frustum planes into the global node's space, where bounds exclude the root matrix.
+	private _planesInGlobalSpace(globalNode: ContainerNode): Array<Plane3D> {
+		const planes = this._cullPlanes;
+		if (!planes || !this._numCullPlanes)
+			return planes;
+		const raw = globalNode.getMatrix3D()._rawData;
+		if (raw[0] === 1 && raw[1] === 0 && raw[4] === 0 && raw[5] === 1 && raw[12] === 0 && raw[13] === 0 && raw[10] === 1 && raw[14] === 0)
+			return planes;
+		const out = this._globalPlanes || (this._globalPlanes = [new Plane3D(), new Plane3D(), new Plane3D(), new Plane3D(), new Plane3D(), new Plane3D()]);
+		for (let i = 0; i < this._numCullPlanes; i++) {
+			const p = planes[i];
+			const o = out[i];
+			o.a = raw[0] * p.a + raw[1] * p.b + raw[2] * p.c;
+			o.b = raw[4] * p.a + raw[5] * p.b + raw[6] * p.c;
+			o.c = raw[8] * p.a + raw[9] * p.b + raw[10] * p.c;
+			o.d = p.d - (p.a * raw[12] + p.b * raw[13] + p.c * raw[14]);
+		}
+		return out;
+	}
+
 	public getTraverser(node: ContainerNode): IPartitionTraverser | void {
 
 		// mask nodes are only drawn by their mask renderer, or as the bitmap mask of their owner
@@ -793,14 +817,13 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		if (!isBitmapMask && node.getMaskId() != this._maskId)
 			return;
 
+		// a zero or non-finite concatenated determinant collapses the node
+		const nodeRaw = node.getMatrix3D()._rawData;
+		const nodeDet = nodeRaw[0] * nodeRaw[5] - nodeRaw[1] * nodeRaw[4];
+		if (!nodeDet || !isFinite(nodeDet))
+			return;
+
 		if (node.renderToImage && this._blendInLayer(node)) {
-			// a singular draw matrix collapses the cached object
-			if (this.rootView.target) {
-				const raw = this.rootView.projection.transform.matrix3D._rawData;
-				const determinant = raw[0] * raw[5] - raw[1] * raw[4];
-				if (!determinant || !isFinite(determinant))
-					return;
-			}
 			//new node for the container
 			const localNode: ContainerNode = node.getLocalNode();
 			const boundsPicker: BoundsPicker = PickGroup.getPool(this.rootView).getBoundsPicker(node);
@@ -820,7 +843,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			traverser.rootView = this.rootView;
 
 			// recache when the draw matrix scale changed
-			if (this.rootView.target && !traverser._boundsDirty
+			if (!traverser._boundsDirty
 				&& traverser._drawScale !== traverser._getDrawScale())
 				traverser.onInvalidate();
 
@@ -1044,17 +1067,11 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			this._renderObjects[key]._onInvalidateStyle();
 	}
 
-	// scale of the 2D matrix on a render-to-image view (e.g. a draw matrix)
+	// scale of the draw root, carried by the hierarchy global node
 	private _getDrawScale(): number {
-		const rootView = this.rootView;
-
-		if (!rootView.target)
-			return 1;
-
-		// the camera matrix is the inverse of the draw matrix
-		const raw = rootView.projection.transform.matrix3D._rawData;
+		const raw = (<ContainerNode> this._asset).partitionNode.globalNode.getMatrix3D()._rawData;
 		// geometric mean of both axes; exact for uniform scales
-		const scale = 1 / Math.sqrt(Math.abs(raw[0] * raw[5] - raw[1] * raw[4]));
+		const scale = Math.sqrt(Math.abs(raw[0] * raw[5] - raw[1] * raw[4]));
 
 		return isFinite(scale) && scale > 0 && Math.abs(scale - 1) > 0.0001 ? scale : 1;
 	}
@@ -1070,13 +1087,13 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 
 		let viewScale = Math.min(3, rootView.height * this.stage.pixelRatio * rootView.projection.scale / 1000);
 		const drawScale = this._drawScale = this._getDrawScale();
-		// cache at the drawn size, filters keep their pixel size
-		let scale = viewScale * drawScale;
+		// bounds already include the root matrix, so cache scale is the view scale
+		let scale = viewScale;
 
 		// limit cache size and keep the content within the camera far plane
-		if (drawScale > 1 && scale > 3) {
-			scale = 3;
-			viewScale = scale / drawScale;
+		if (drawScale > 1 && viewScale * drawScale > 3) {
+			scale = 3 / drawScale;
+			viewScale = scale;
 		}
 
 		this._boundsScale = scale;
@@ -1097,6 +1114,8 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		}
 
 		this._bounds.copyFrom(this._boundsPicker.getBoxBounds(node.partitionNode.globalNode, true, true));
+		// bounds exclude the root matrix, cache content includes it
+		node.partitionNode.globalNode.getMatrix3D().transformBox(this._bounds, this._bounds);
 
 		matrix3D.transformBox(this._bounds, this._bounds);
 		matrix3D.invert();
