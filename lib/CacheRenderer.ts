@@ -160,9 +160,8 @@ export class CacheRenderer extends RendererBase implements IMaterial, IRenderabl
 		const useNonNativeBlend = this.useNonNativeBlend;
 
 		// descendant caches attach while this renderer traverses, which can
-		// grow its pad: refresh bounds and filter scale before setting up the render
-		this.getBoundsScale();
-		const scale = this._filterScale;
+		// grow its pad: size the image and set up the render only now
+		const scale = this.getBoundsScale();
 		const targetImage = <Image2D> (useNonNativeBlend ? this.parent.style.image : this._style.image);
 
 		if (!targetImage) {
