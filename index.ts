@@ -1,4 +1,4 @@
-console.debug('AwayJS - Renderer - 0.11.117');
+console.debug('AwayJS - Renderer - 0.11.118');
 
 export { IRenderContainer } from './lib/base/IRenderContainer';
 export { IMaterial } from './lib/base/IMaterial';
