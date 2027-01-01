@@ -74,6 +74,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 	protected _renderMatrix: Matrix3D = new Matrix3D();
 	private _boundsPicker: BoundsPicker;
 	private _boundsScale: number = 1;
+	private _filterScale: number = 1;
 	private _maskConfig: number;
 	private _maskId: number;
 	private _activeMasksDirty: boolean;
@@ -196,6 +197,13 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			this._updateBounds();
 
 		return this._boundsScale;
+	}
+
+	public getFilterScale(): number {
+		if (this._boundsDirty)
+			this._updateBounds();
+
+		return this._filterScale;
 	}
 
 	/**
@@ -1045,7 +1053,19 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		const rootView = this.rootView;
 		const pad = this._paddedBounds;
 
-		const scale = this._boundsScale = Math.min(3, rootView.height * this.stage.pixelRatio * rootView.projection.scale / 1000);
+		let scale = this._filterScale = Math.min(3, rootView.height * this.stage.pixelRatio * rootView.projection.scale / 1000);
+		// SceneImage2D keeps the inverted draw matrix on the projection transform.
+		// Scale caches by the reciprocal draw scale, from the same matrix the
+		// rootView.target clip below reads. Filters keep the view scale.
+		if (rootView.target) {
+			const raw = rootView.projection.transform.matrix3D._rawData;
+			const sx = Math.sqrt(raw[0] * raw[0] + raw[1] * raw[1] + raw[2] * raw[2]);
+			const sy = Math.sqrt(raw[4] * raw[4] + raw[5] * raw[5] + raw[6] * raw[6]);
+			const projScale = Math.sqrt(sx * sy);
+			if (projScale > 0 && isFinite(projScale))
+				scale = Math.min(3, scale / projScale);
+		}
+		this._boundsScale = scale;
 
 		matrix3D.identity();
 
@@ -1088,7 +1108,7 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 			);
 
 			if (container.filters && container.filters.length > 0) {
-				container.filters.forEach((e) => e && (e.imageScale = scale));
+				container.filters.forEach((e) => e && (e.imageScale = this._filterScale));
 				this.stage.filterManager.computeFiltersPadding(pad, container.filters, pad);
 			}
 
