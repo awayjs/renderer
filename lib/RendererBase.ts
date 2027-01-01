@@ -791,6 +791,12 @@ export class RendererBase extends AbstractionBase implements IPartitionTraverser
 		if (!isBitmapMask && node.getMaskId() != this._maskId)
 			return;
 
+		// a zero or non-finite concatenated determinant collapses the node
+		const nodeRaw = node.getMatrix3D()._rawData;
+		const nodeDet = nodeRaw[0] * nodeRaw[5] - nodeRaw[1] * nodeRaw[4];
+		if (!nodeDet || !isFinite(nodeDet))
+			return;
+
 		if (node.renderToImage && this._blendInLayer(node)) {
 			//new node for the container
 			const localNode: ContainerNode = node.getLocalNode();
